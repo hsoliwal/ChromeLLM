@@ -16,8 +16,18 @@ public final class JniOpenClImageProcessor implements ImageProcessor {
         if (handle == 0L) {
             throw new IllegalStateException("OpenCL JNI initialization failed");
         }
-        this.accelerated=JniGpu.hardwareAccelerated(handle);
-        this.deviceName=JniGpu.deviceName(handle);
+        try {
+            this.accelerated=JniGpu.hardwareAccelerated(handle);
+            this.deviceName=JniGpu.deviceName(handle);
+        } catch (RuntimeException | Error failure) {
+            // The caller cannot close an instance whose constructor did not return.
+            try {
+                close();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     @Override

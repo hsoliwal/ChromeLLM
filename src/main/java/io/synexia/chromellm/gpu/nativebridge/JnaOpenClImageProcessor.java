@@ -23,8 +23,18 @@ public final class JnaOpenClImageProcessor implements ImageProcessor {
         if (handle == null) {
             throw new IllegalStateException("OpenCL initialization failed: " + library.gpu_last_error());
         }
-        this.deviceName = library.gpu_device_name(handle);
-        this.accelerated = library.gpu_hardware_accelerated(handle) != 0;
+        try {
+            this.deviceName = library.gpu_device_name(handle);
+            this.accelerated = library.gpu_hardware_accelerated(handle) != 0;
+        } catch (RuntimeException | Error failure) {
+            // The caller cannot close an instance whose constructor did not return.
+            try {
+                close();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     @Override
