@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -413,6 +414,9 @@ int set_kernel_arg(GpuContext* ctx, cl_kernel kernel, cl_uint index, std::size_t
     return rc;
 }
 
+// Keep temporary buffers owned while error reporting may allocate.
+using BufferOwner=std::unique_ptr<_cl_mem,decltype(OpenClApi::ReleaseMemObject)>;
+
 cl_mem make_buffer(GpuContext* ctx, cl_mem_flags flags, std::size_t size, cl_int& rc) {
     cl_mem buffer=ctx->cl->CreateBuffer(ctx->context,flags,size,nullptr,&rc);
     if (!buffer || rc!=CL_SUCCESS) set_error("clCreateBuffer failed",rc);
@@ -469,7 +473,7 @@ void* gpu_create(int allow_cpu_fallback) {
         return nullptr;
     }
 
-    auto* ctx=new GpuContext();
+    auto ctx=std::make_unique<GpuContext>();
     ctx->cl=&cl;
     ctx->device=device;
     ctx->accelerated=gpu;
@@ -479,14 +483,12 @@ void* gpu_create(int allow_cpu_fallback) {
     ctx->context=cl.CreateContext(nullptr,1,&device,nullptr,nullptr,&rc);
     if (!ctx->context || rc!=CL_SUCCESS) {
         set_error("clCreateContext failed",rc);
-        delete ctx;
         return nullptr;
     }
 
     ctx->queue=cl.CreateCommandQueue(ctx->context,device,0,&rc);
     if (!ctx->queue || rc!=CL_SUCCESS) {
         set_error("clCreateCommandQueue failed",rc);
-        delete ctx;
         return nullptr;
     }
 
@@ -495,39 +497,34 @@ void* gpu_create(int allow_cpu_fallback) {
     ctx->program=cl.CreateProgramWithSource(ctx->context,1,&source,&source_length,&rc);
     if (!ctx->program || rc!=CL_SUCCESS) {
         set_error("clCreateProgramWithSource failed",rc);
-        delete ctx;
         return nullptr;
     }
 
     rc=cl.BuildProgram(ctx->program,1,&device,nullptr,nullptr,nullptr);
     if (rc!=CL_SUCCESS) {
         set_error("OpenCL kernel build failed: "+query_build_log(cl,ctx->program,device),rc);
-        delete ctx;
         return nullptr;
     }
 
     ctx->process=cl.CreateKernel(ctx->program,"process_rgba",&rc);
     if (!ctx->process || rc!=CL_SUCCESS) {
         set_error("clCreateKernel(process_rgba) failed",rc);
-        delete ctx;
         return nullptr;
     }
 
     ctx->blend=cl.CreateKernel(ctx->program,"blend_rgba",&rc);
     if (!ctx->blend || rc!=CL_SUCCESS) {
         set_error("clCreateKernel(blend_rgba) failed",rc);
-        delete ctx;
         return nullptr;
     }
 
     ctx->generate=cl.CreateKernel(ctx->program,"generate_rgba",&rc);
     if (!ctx->generate || rc!=CL_SUCCESS) {
         set_error("clCreateKernel(generate_rgba) failed",rc);
-        delete ctx;
         return nullptr;
     }
 
-    return ctx;
+    return ctx.release();
 }
 
 int gpu_hardware_accelerated(void* handle) {
@@ -563,11 +560,10 @@ int gpu_process_rgba8(
     cl_int rc=CL_SUCCESS;
     cl_mem src=make_buffer(ctx,CL_MEM_READ_ONLY,bytes,rc);
     if (!src) return rc;
+    BufferOwner src_owner(src,ctx->cl->ReleaseMemObject);
     cl_mem dst=make_buffer(ctx,CL_MEM_WRITE_ONLY,bytes,rc);
-    if (!dst) {
-        ctx->cl->ReleaseMemObject(src);
-        return rc;
-    }
+    if (!dst) return rc;
+    BufferOwner dst_owner(dst,ctx->cl->ReleaseMemObject);
 
     int result=0;
     if ((rc=write_buffer(ctx,src,input,bytes))!=CL_SUCCESS) result=rc;
@@ -583,8 +579,6 @@ int gpu_process_rgba8(
     if (!result && (rc=launch_1d(ctx,ctx->process,pixels))!=CL_SUCCESS) result=rc;
     if (!result && (rc=read_buffer(ctx,dst,output,bytes))!=CL_SUCCESS) result=rc;
 
-    ctx->cl->ReleaseMemObject(dst);
-    ctx->cl->ReleaseMemObject(src);
     return result;
 }
 
@@ -608,10 +602,13 @@ int gpu_blend_rgba8(
     cl_int rc=CL_SUCCESS;
     cl_mem a=make_buffer(ctx,CL_MEM_READ_ONLY,bytes,rc);
     if (!a) return rc;
+    BufferOwner a_owner(a,ctx->cl->ReleaseMemObject);
     cl_mem b=make_buffer(ctx,CL_MEM_READ_ONLY,bytes,rc);
-    if (!b) { ctx->cl->ReleaseMemObject(a); return rc; }
+    if (!b) return rc;
+    BufferOwner b_owner(b,ctx->cl->ReleaseMemObject);
     cl_mem dst=make_buffer(ctx,CL_MEM_WRITE_ONLY,bytes,rc);
-    if (!dst) { ctx->cl->ReleaseMemObject(b); ctx->cl->ReleaseMemObject(a); return rc; }
+    if (!dst) return rc;
+    BufferOwner dst_owner(dst,ctx->cl->ReleaseMemObject);
 
     int result=0;
     if ((rc=write_buffer(ctx,a,base,bytes))!=CL_SUCCESS) result=rc;
@@ -624,9 +621,6 @@ int gpu_blend_rgba8(
     if (!result && (rc=launch_1d(ctx,ctx->blend,static_cast<std::size_t>(pixels)))!=CL_SUCCESS) result=rc;
     if (!result && (rc=read_buffer(ctx,dst,output,bytes))!=CL_SUCCESS) result=rc;
 
-    ctx->cl->ReleaseMemObject(dst);
-    ctx->cl->ReleaseMemObject(b);
-    ctx->cl->ReleaseMemObject(a);
     return result;
 }
 
@@ -653,6 +647,7 @@ int gpu_generate_rgba8(
     cl_int rc=CL_SUCCESS;
     cl_mem dst=make_buffer(ctx,CL_MEM_WRITE_ONLY,bytes,rc);
     if (!dst) return rc;
+    BufferOwner dst_owner(dst,ctx->cl->ReleaseMemObject);
 
     cl_ulong native_seed=static_cast<cl_ulong>(seed);
     int result=0;
@@ -668,7 +663,6 @@ int gpu_generate_rgba8(
     if (!result && (rc=launch_1d(ctx,ctx->generate,static_cast<std::size_t>(pixels)))!=CL_SUCCESS) result=rc;
     if (!result && (rc=read_buffer(ctx,dst,output,bytes))!=CL_SUCCESS) result=rc;
 
-    ctx->cl->ReleaseMemObject(dst);
     return result;
 }
 
