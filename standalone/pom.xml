@@ -23,6 +23,7 @@
     <chromellm.ctest.executable>ctest</chromellm.ctest.executable>
     <chromellm.fork.dawnDir/>
     <chromellm.artifact.cache>${user.home}/.cache/chromellm</chromellm.artifact.cache>
+    <chromellm.packaged.modelCache/>
     <chromellm.smoke.library>${project.build.directory}/fork-native/chromellm-native-${chromellm.fork.configuration}.txt</chromellm.smoke.library>
     <chromellm.smoke.compute>cpu</chromellm.smoke.compute>
     <chromellm.cmake>${chromellm.cmake.executable}</chromellm.cmake>
@@ -745,6 +746,9 @@
     </profile>
     <profile>
       <id>real-model</id>
+      <properties>
+        <chromellm.packaged.modelCache>${chromellm.artifact.cache}</chromellm.packaged.modelCache>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -1134,6 +1138,7 @@
                     <argument>${project.build.directory}/${project.build.finalName}.jar</argument>
                     <argument>${project.build.directory}/${project.build.finalName}-${chromellm.native.artifactClassifier}.jar</argument>
                     <argument>false</argument>
+                    <argument>${chromellm.packaged.modelCache}</argument>
                   </arguments>
                 </configuration>
               </execution>
