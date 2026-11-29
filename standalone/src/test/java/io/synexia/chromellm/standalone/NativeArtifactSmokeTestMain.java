@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Windows lifecycle additions: Copyright © 2026 Hitesh Soliwal and Contributors to the Synexia Project; Apache-2.0.
+// Real packaged-model additions: Copyright © 2026 Hitesh Soliwal and Contributors to the Synexia Project; Apache-2.0.
 package io.synexia.chromellm.standalone;
 
 import java.io.IOException;
@@ -19,7 +20,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 
-/** Executes packaged JNI outside staging; only the synthetic test mode opens a fake model fixture. */
+/** Executes relocated JNI JARs; an optional verified model cache enables real CPU factory inference. */
 public final class NativeArtifactSmokeTestMain {
     private NativeArtifactSmokeTestMain() { }
 
@@ -28,15 +29,22 @@ public final class NativeArtifactSmokeTestMain {
             lifecycleSelfTest();
             return;
         }
-        if (args.length != 3 || !(args[2].equals("true") || args[2].equals("false"))) {
-            throw new IllegalArgumentException("pass main JAR, native JAR (or synthetic staging directory), and synthetic=true|false");
+        if ((args.length != 3 && args.length != 4) || !(args[2].equals("true") || args[2].equals("false"))) {
+            throw new IllegalArgumentException("pass main JAR, native JAR (or synthetic staging directory), synthetic=true|false, and optional real model cache");
+        }
+        boolean synthetic = Boolean.parseBoolean(args[2]);
+        Path model = null;
+        if (args.length == 4 && args[3] != null && !args[3].isBlank()) {
+            if (synthetic) throw new IllegalArgumentException("real model cache cannot be combined with synthetic JNI");
+            model = new ModelArtifactCache(NativeBuildArtifacts.MODEL_URL, NativeBuildArtifacts.MODEL_SHA,
+                    Path.of(args[3]).toAbsolutePath().normalize()).resolveWithOfflinePolicy(true);
+            if (Files.size(model) != NativeBuildArtifacts.MODEL_BYTES) throw new AssertionError("wrong real model size");
         }
         Path root = Files.createTempDirectory("chromellm native smoke ");
         Throwable primary = null;
         try (ChildProcesses children = new ChildProcesses()) {
             lifecycleSelfTest();
             Path main = Files.copy(Path.of(args[0]), root.resolve("chromellm-standalone.jar"));
-            boolean synthetic = Boolean.parseBoolean(args[2]);
             Path nativeSource = Path.of(args[1]);
             Path nativeJar = root.resolve("chromellm-natives.jar");
             if (Files.isDirectory(nativeSource, LinkOption.NOFOLLOW_LINKS)) {
@@ -47,20 +55,28 @@ public final class NativeArtifactSmokeTestMain {
             int checks = 0;
             for (boolean modules : List.of(false, true)) {
                 String mode = modules ? "modulepath" : "classpath";
-                Result cold = launch(children, root, main, nativeJar, modules, synthetic, "cold-" + mode);
+                Result cold = launch(children, root, main, nativeJar, modules, synthetic, "cold-" + mode, null);
                 requireInventory(cold);
                 checks++;
-                Result warm = launch(children, root, main, nativeJar, modules, synthetic, "warm-" + mode);
+                Result warm = launch(children, root, main, nativeJar, modules, synthetic, "warm-" + mode, null);
                 requireInventory(warm);
                 if (!cold.output().equals(warm.output())) throw new AssertionError("native device inventory changed on cached reload");
                 checks += 2;
-                Result api = launch(children, root, main, nativeJar, modules, synthetic, "api-" + mode);
-                if (api.exit() != 0 || !api.output().contains("PACKAGED_API_READY")) {
+                Result api = launch(children, root, main, nativeJar, modules, synthetic, "api-" + mode, model);
+                if (api.exit() != 0 || !api.output().contains("PACKAGED_API_READY")
+                        || (model != null && !api.output().contains("PACKAGED_REAL_MODEL_READY"))
+                        || api.output().contains("WARNING in native method")
+                        || api.output().contains("FATAL ERROR in native method")) {
                     throw new AssertionError("independent packaged Java API consumer failed: " + api);
+                }
+                if (model != null) {
+                    for (String line : api.output().lines().toList()) {
+                        if (line.startsWith("PACKAGED_REAL_")) System.out.println(mode + " " + line);
+                    }
                 }
                 checks++;
                 if (synthetic) {
-                    Result refused = launch(children, root, main, nativeJar, modules, false, "refused-" + mode);
+                    Result refused = launch(children, root, main, nativeJar, modules, false, "refused-" + mode, null);
                     if (refused.exit() == 0 || !refused.output().contains("allowSynthetic")) {
                         throw new AssertionError("packaged synthetic code was accepted without explicit test opt-in: " + refused);
                     }
@@ -68,14 +84,15 @@ public final class NativeArtifactSmokeTestMain {
                 }
             }
             // Separate JVMs share the same verified cache under the operating-system file lock.
-            Process one = start(children, root, main, nativeJar, false, synthetic, "parallel-one");
-            Process two = start(children, root, main, nativeJar, true, synthetic, "parallel-two");
+            Process one = start(children, root, main, nativeJar, false, synthetic, "parallel-one", null);
+            Process two = start(children, root, main, nativeJar, true, synthetic, "parallel-two", null);
             requireInventory(finish(one, root.resolve("parallel-one.log")));
             requireInventory(finish(two, root.resolve("parallel-two.log")));
             checks += 2;
             System.out.println("packaged JNI classpath/modulepath smoke checks passed: " + checks
                     + (synthetic ? "; SYNTHETIC JNI binding only; no model/GPU inference"
-                                 : "; real packaged library device enumeration; no model/GPU inference"));
+                                 : model == null ? "; real packaged library device enumeration; no model/GPU inference"
+                                 : "; real packaged CPU model inference and close; no GPU inference"));
         } catch (Exception | Error failure) {
             primary = failure;
             throw failure;
@@ -121,12 +138,13 @@ public final class NativeArtifactSmokeTestMain {
     }
 
     private static Result launch(ChildProcesses children, Path root, Path main, Path nativeJar, boolean modules,
-                                  boolean synthetic, String name) throws Exception {
-        return finish(start(children, root, main, nativeJar, modules, synthetic, name), root.resolve(name + ".log"));
+                                  boolean synthetic, String name, Path model) throws Exception {
+        return finish(start(children, root, main, nativeJar, modules, synthetic, name, model),
+                root.resolve(name + ".log"), model == null ? 60 : 300);
     }
 
     private static Process start(ChildProcesses children, Path root, Path main, Path nativeJar, boolean modules,
-                                  boolean synthetic, String name) throws IOException {
+                                  boolean synthetic, String name, Path model) throws IOException {
         Path javaExecutable = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
         List<String> command = new ArrayList<>();
@@ -147,6 +165,7 @@ public final class NativeArtifactSmokeTestMain {
             }
             command.add("io.synexia.chromellm.standalone.consumer.PackagedRuntimeConsumer");
             command.add(Boolean.toString(synthetic));
+            if (model != null) command.add(model.toString());
         } else {
             if (modules) {
                 command.add("--module");
@@ -172,7 +191,11 @@ public final class NativeArtifactSmokeTestMain {
     }
 
     private static Result finish(Process child, Path log) throws Exception {
-        if (!child.waitFor(Duration.ofSeconds(60).toMillis(), TimeUnit.MILLISECONDS)) {
+        return finish(child, log, 60);
+    }
+
+    private static Result finish(Process child, Path log, long timeoutSeconds) throws Exception {
+        if (!child.waitFor(Duration.ofSeconds(timeoutSeconds).toMillis(), TimeUnit.MILLISECONDS)) {
             throw new AssertionError("packaged JNI child exceeded its deadline");
         }
         try (var input = Files.newInputStream(log)) {

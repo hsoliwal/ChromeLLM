@@ -537,6 +537,32 @@ jobs:
           path: standalone/target/fork-native/runtime-package/
           if-no-files-found: error
           retention-days: 30
+      - name: Build the native classifier and exercise the packaged factory with the real model
+        run: |
+          set -euo pipefail
+          test "$(git -C external/llama.cpp rev-parse HEAD)" = "$NATIVE_SOURCE_COMMIT"
+          mvn -B -ntp -f standalone/pom.xml -Pnative,real-model \
+            -Dchromellm.native.fetch=false \
+            -Dchromellm.llama.source="$GITHUB_WORKSPACE/external/llama.cpp" \
+            -Dchromellm.llama.revision="$NATIVE_SOURCE_COMMIT" \
+            -Dchromellm.native.backend=cpu \
+            -Dchromellm.native.classifier="$RUNTIME_PLATFORM" \
+            -Dchromellm.native.parallel=2 verify \
+            2>&1 | tee "$RUNNER_TEMP/packaged-real-model.log"
+          grep -F 'classpath PACKAGED_REAL_MODEL_READY' "$RUNNER_TEMP/packaged-real-model.log"
+          grep -F 'modulepath PACKAGED_REAL_MODEL_READY' "$RUNNER_TEMP/packaged-real-model.log"
+          if grep -E 'WARNING in native method|FATAL ERROR in native method' "$RUNNER_TEMP/packaged-real-model.log"; then
+            exit 1
+          fi
+      - name: Retain the actual tested native classifier JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromellm-packaged-native-${{ matrix.platform }}
+          path: |
+            standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar
+            standalone/target/chromellm-standalone-0.1.0-SNAPSHOT-${{ matrix.platform }}-cpu.jar
+          if-no-files-found: error
+          retention-days: 30
       - name: Retain test logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -545,6 +571,7 @@ jobs:
           path: |
             standalone/target/lazy-runtime-*/*.log
             standalone/target/lazy-runtime-*/result.properties
+            ${{ runner.temp }}/packaged-real-model.log
           retention-days: 7
 
   native-runtime-consumer:
