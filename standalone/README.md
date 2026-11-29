@@ -318,6 +318,7 @@ macOS; those checks do not claim real GPU inference.
 | `chromellm.native.parallel` | `2` | Maximum parallel native compiler jobs |
 | `chromellm.native.configuration` | `Release` | CMake build configuration |
 | `chromellm.native.fetch` | `true` | Allow missing fork/dependency source downloads |
+| `chromellm.packaged.modelCache` | empty; `chromellm.artifact.cache` with `real-model` | Opt in to pinned real-model inference through the packaged factory |
 | `chromellm.cmake` / `chromellm.ctest` | `cmake` / `ctest` | Explicit tool executables |
 | `chromellm.native.toolchain` | empty | Optional CMake toolchain file |
 | `chromellm.llama.revision` / `chromellm.dawn.revision` | POM commit pins | Revision for an automatically fetched fork |
@@ -329,6 +330,32 @@ System runtime and GPU driver libraries remain operating-system dependencies.
 Native `verify` includes actual packaged-JAR loading and device enumeration in
 fresh JVMs through both classpath and module path. It requires execution on the
 matching target system; device enumeration does not execute a trained model.
+
+To exercise `fromPackagedRuntimeOnDevice` with the pinned licensed real model,
+combine the existing native classifier build and model provisioning profiles:
+
+```sh
+mvn -B -ntp -f standalone/pom.xml -Pnative,real-model verify
+```
+
+This builds the actual platform/backend classifier JAR with the existing native
+installer. Model provisioning uses `chromellm.artifact.cache`; the packaged test
+then verifies that cache offline against the existing model SHA-256 and byte
+count. An independent consumer runs against relocated main/native JARs in fresh
+JVMs on both the classpath and module path. It selects an enumerated CPU device,
+performs two real inference turns, checks selected identity and prompt/backend
+receipts, closes twice, and requires inference after close to fail. Each mode
+emits `PACKAGED_REAL_MODEL_READY` only after those checks pass. CPU inference
+does not establish physical GPU execution or model quality.
+
+The ordinary `native` profile retains its enumeration-only behavior. The same
+packaged check can reuse an already verified model cache by explicitly setting
+`chromellm.packaged.modelCache`; a missing or corrupt cache fails offline.
+Synthetic JNI cannot be combined with the real-model option. The standalone CI
+native-runtime matrix uses its explicitly supplied source checkout and commit
+for this classifier build, and retains the tested classifier in a separate
+artifact from the existing flat runtime bundle. The default workflow source pin
+and the native profile's default fork pin remain distinct.
 
 ```sh
 mvn -f standalone/pom.xml -Pnative-synthetic verify
