@@ -7,6 +7,10 @@ public final class CpuImageProcessor implements ImageProcessor {
         byte[] dst = new byte[src.length];
         int width = input.width();
         int height = input.height();
+        if (operation == PixelOperation.BOX_BLUR) {
+            blur(src, dst, width, height, Math.max(1, Math.min(8, Math.round(p.p0()))));
+            return new RgbaFrame(width, height, dst);
+        }
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int i = (y * width + x) * 4;
@@ -19,7 +23,6 @@ public final class CpuImageProcessor implements ImageProcessor {
                     case THRESHOLD -> threshold(src, dst, i, p.p0());
                     case CHANNEL_SCALE -> channelScale(src, dst, i, p);
                     case SOBEL_EDGE -> sobel(src, dst, width, height, x, y);
-                    case BOX_BLUR -> blur(src, dst, width, height, x, y, Math.max(1, Math.min(8, Math.round(p.p0()))));
                 }
             }
         }
@@ -117,21 +120,54 @@ public final class CpuImageProcessor implements ImageProcessor {
         int i=(y*w+x)*4; d[i]=d[i+1]=d[i+2]=v; d[i+3]=s[i+3];
     }
 
-    private static void blur(byte[] s, byte[] d, int w, int h, int x, int y, int radius) {
-        int[] sum = new int[4]; int count = 0;
-        for (int dy = -radius;dy <= radius;dy++) {
-            for (int dx = -radius;dx <= radius;dx++) {
-                int xx = Math.max(0, Math.min(w - 1, x + dx)), yy = Math.max(0, Math.min(h - 1, y + dy));
-                int i = (yy * w + xx) * 4;
-                for (int c = 0;c < 4;c++) {
-                    sum[c] += unsigned(s[i + c]);
-                }
-                count++;
+    /**
+     * Keeps vertical channel sums and slides a horizontal window across each row.
+     * Edge samples are repeated, and averaging occurs once after both dimensions.
+     */
+    private static void blur(byte[] s, byte[] d, int w, int h, int radius) {
+        int[] columns = new int[w * 4];
+        for (int dy = -radius; dy <= radius; dy++) {
+            int row = Math.max(0, Math.min(h - 1, dy)) * columns.length;
+            for (int i = 0; i < columns.length; i++) {
+                columns[i] += unsigned(s[row + i]);
             }
         }
-        int o=(y*w+x)*4;
-        for (int c = 0;c < 4;c++) {
-            d[o + c] = (byte)(sum[c] / count);
+        int diameter = 2 * radius + 1;
+        int count = diameter * diameter;
+        for (int y = 0; y < h; y++) {
+            blurRow(columns, d, y * columns.length, w, radius, count);
+            if (y + 1 < h) {
+                int leaving = Math.max(0, y - radius) * columns.length;
+                int entering = Math.min(h - 1, y + radius + 1) * columns.length;
+                for (int i = 0; i < columns.length; i++) {
+                    columns[i] += unsigned(s[entering + i]) - unsigned(s[leaving + i]);
+                }
+            }
+        }
+    }
+
+    /** Emits one row from the current vertical sums without intermediate rounding. */
+    private static void blurRow(int[] columns, byte[] d, int row, int width, int radius, int count) {
+        int red = 0, green = 0, blue = 0, alpha = 0;
+        for (int dx = -radius; dx <= radius; dx++) {
+            int column = Math.max(0, Math.min(width - 1, dx)) * 4;
+            red += columns[column];
+            green += columns[column + 1];
+            blue += columns[column + 2];
+            alpha += columns[column + 3];
+        }
+        for (int x = 0; x < width; x++) {
+            int output = row + x * 4;
+            d[output] = (byte)(red / count);
+            d[output + 1] = (byte)(green / count);
+            d[output + 2] = (byte)(blue / count);
+            d[output + 3] = (byte)(alpha / count);
+            int leaving = Math.max(0, x - radius) * 4;
+            int entering = Math.min(width - 1, x + radius + 1) * 4;
+            red += columns[entering] - columns[leaving];
+            green += columns[entering + 1] - columns[leaving + 1];
+            blue += columns[entering + 2] - columns[leaving + 2];
+            alpha += columns[entering + 3] - columns[leaving + 3];
         }
     }
 
