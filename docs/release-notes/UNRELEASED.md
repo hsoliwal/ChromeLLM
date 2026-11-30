@@ -38,8 +38,11 @@ These owner decisions are open. These notes do not decide them.
 - **Merge-rule status.** `.github/MERGE_RULE.md:55` says that a missing audit
   or unresolved loss is HOLD, not a merge approval. The rows of
   `.github/HISTORY_AUDIT.tsv` are `POLICY_INVENTORY_ONLY` or `PARTIAL`, and the
-  bodies of #111 to #114 say DRAFT/HOLD or "stays draft", yet all four are
-  merged. Open: whether that is acceptable for a release.
+  bodies of #106, #108, #109 and #111 to #114 say Draft, DRAFT/HOLD or "stays
+  draft", yet all are merged. Earlier, #17, #20, #55, #61, #71, #82 and #103
+  were merged into `main` with HOLD or DRAFT in their titles, and #15, #17,
+  #19, #20, #35, #36 and #37 while still marked as drafts on GitHub. Open:
+  whether that is acceptable for a release.
 - **Policy and evidence files.** Whether a source release carries
   `.m3/receipts/`, `docs/history-recovery/`, `.github/HISTORY_AUDIT.tsv`,
   `AGENTS.md` and `M3-SYNEXIA-RIGHTS.md`.
@@ -54,7 +57,8 @@ These owner decisions are open. These notes do not decide them.
 ChromeLLM began as a fork of `xszwow/Chrome2api`, an OpenAI-compatible local
 API wrapper for the Gemini Nano model inside Chrome. **It no longer contains
 browser code.** The installed-Chrome provider, the WebMCP adapter and the chat
-bridge were removed on 2026-11-17 (#84, #85, #87, #88, #89). The only files
+bridge were removed on 2026-11-17 (#84, #85, #88, #89), and #87 added a guard
+against their return. The only files
 still byte-identical to upstream are the licence, the notice and three test
 media files; #116 changed `.gitignore`, which was the fourth.
 
@@ -174,8 +178,11 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
     consumer and once from a module-path consumer.
   - The model is SmolLM2-135M Q4_K_M (105,454,144 bytes, SHA-256
     `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`).
-  - This adds tests only. #113 reports that all 83 rebuilt production class
-    files match the previous bytes.
+  - No production code changes. Besides the tests, #113 edits the CI
+    workflow, `standalone/README.md` and the test wiring in
+    `standalone/pom.xml` (a model-cache property passed to the smoke test).
+    #113 reports that all 83 rebuilt production class files match the
+    previous bytes.
 
 ### Build, CI and documentation
 
@@ -268,9 +275,11 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   OpenCV and FFmpeg JNI, a VirtualDub-style pipeline and media presets), then
   M3 tooling (#6 to #8). On 2026-10-07 this history was consolidated into one
   commit above the upstream merge base, "First public release baseline"
-  (`a69bc5ddb526`), which kept the tree byte for byte. The merge commits of
-  #1 to #8 are therefore not in the history of `main`, but their content
-  reached `main` through that commit.
+  (`a69bc5ddb526`), whose commit message says it preserved the then-current
+  tree byte for byte; its tree is that of the #8 merge plus
+  `M3-SYNEXIA-RIGHTS.md`. The merge commits of #1 to #8 are therefore not in
+  the history of `main`, but their content reached `main` through that
+  commit.
 - **2026-10-07 to 2026-10-16 (#9 to #14).** Documentation and tooling.
 - **2026-10-30 to 2026-11-04 (#15 to #32).** A browser-independent Java 21
   inference core and the llama.cpp JNI backend (#15, #19, #20, #23). The
@@ -287,7 +296,7 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   - The build-advice action and Maven profile (#72, #74, #80, #81).
   - An installed-Chrome provider and a WebMCP planner were added (#54, #66).
     They were removed, with all other browser code, on 2026-11-17 (#84, #85,
-    #87 to #89).
+    #88, #89); #87 added a guard against their return.
 - **2026-11-18 to 2026-11-23 (#90 to #103).**
   - Native builds are pinned to exact llama.cpp and Dawn source revisions.
   - CI checks that browser code does not return.
