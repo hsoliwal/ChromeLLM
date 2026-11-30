@@ -179,9 +179,12 @@ execution. The test fixture is never attached as a Maven distribution.
 After `install`, the independent smoke consumer under
 `standalone/native/tests/consumer/pom.xml` resolves the JAR and classified ZIP
 from the Maven repository. Copy that POM into an empty writable directory,
-then invoke Maven `validate` with `-Dnative.classifier=linux-x86_64` and
+then invoke Maven `validate` with `-Dchromellm.version=` set to the installed
+standalone version, `-Dnative.classifier=linux-x86_64` and
 `-Dnative.bridge=/absolute/consumer/lib/libchromellm_llama_jni.so` (adjust the
-bridge filename and Windows process PATH for the host). The consumer extracts
+bridge filename and Windows process PATH for the host). From the checkout,
+`mvn -q -DforceStdout -f standalone/pom.xml help:evaluate -Dexpression=project.version`
+prints that version. The consumer extracts
 the resolved archive and invokes the existing model-free device inventory.
 For a relocation check, move the producer build directory out of its original
 path before invoking the consumer. Existing Dawn CI keeps its source-build

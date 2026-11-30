@@ -73,7 +73,10 @@ jobs:
         if: matrix.fork_compile
         shell: bash
         run: |
-          java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
+          version="$(mvn -B -ntp -q -DforceStdout -f standalone/pom.xml org.apache.maven.plugins:maven-help-plugin:3.5.2:evaluate -Dexpression=project.version | tr -d '\r')"
+          jar="standalone/target/chromellm-standalone-$version.jar"
+          test -f "$jar"
+          java --module-path "$jar" \
             --module io.synexia.chromellm.standalone/io.synexia.chromellm.standalone.StandaloneMain \
             --backend jni --list-devices true \
             --jni-lib "${{ github.workspace }}/standalone/target/native-fork/libchromellm_llama_jni.so"

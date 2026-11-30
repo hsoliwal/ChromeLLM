@@ -26,7 +26,9 @@
          Engine: io.synexia.chromellm:chromellm-standalone (hsoliwal/ChromeLLM, standalone/), the same CLI the
          build-ai GitHub Action calls. Install it once from a ChromeLLM checkout with
            mvn -f standalone/pom.xml install
-         or point chromellm.jar at the built jar.
+         or point chromellm.jar at the built jar. With chromellm.jar empty (the default), the profile uses the
+         one chromellm-standalone version installed under ${user.home}/.m2/repository; with none or several
+         installed, the state is SKIPPED_NO_ENGINE.
          The engine needs Java 21 or newer. The launcher is the first of: chromellm.java, the environment
          variable CHROMELLM_JAVA_HOME, the Java that runs Maven when it is 21 or newer, JAVA_HOME_21_X64,
          JAVA21_HOME.
@@ -47,7 +49,7 @@
         </property>
       </activation>
       <properties>
-        <chromellm.jar>${user.home}/.m2/repository/io/synexia/chromellm/chromellm-standalone/0.1.0-SNAPSHOT/chromellm-standalone-0.1.0-SNAPSHOT.jar</chromellm.jar>
+        <chromellm.jar></chromellm.jar>
         <chromellm.java></chromellm.java>
         <chromellm.backend>cli</chromellm.backend>
         <chromellm.backend.args></chromellm.backend.args>
@@ -78,7 +80,19 @@
                       <fileset dir="${chromellm.reportDir}" includes="pre-build.*"/>
                     </delete>
                     <property environment="chromellm.env"/>
-                    <available file="${chromellm.jar}" property="chromellm.engine.present"/>
+                    <condition property="chromellm.engine.jar" value="${chromellm.jar}">
+                      <not><equals arg1="${chromellm.jar}" arg2="" trim="true"/></not>
+                    </condition>
+                    <fileset id="chromellm.installed" erroronmissingdir="false"
+                        dir="${user.home}/.m2/repository/io/synexia/chromellm/chromellm-standalone">
+                      <filename regex="^([^/\\]+)[/\\]chromellm-standalone-\1\.jar$"/>
+                    </fileset>
+                    <resourcecount property="chromellm.installed.count" refid="chromellm.installed"/>
+                    <pathconvert property="chromellm.installed.jar" refid="chromellm.installed"/>
+                    <condition property="chromellm.engine.jar" value="${chromellm.installed.jar}">
+                      <equals arg1="${chromellm.installed.count}" arg2="1"/>
+                    </condition>
+                    <available if:set="chromellm.engine.jar" file="${chromellm.engine.jar}" property="chromellm.engine.present"/>
                     <condition property="chromellm.launcher" value="${chromellm.java}">
                       <not><equals arg1="${chromellm.java}" arg2="" trim="true"/></not>
                     </condition>
@@ -114,7 +128,7 @@ Supplied review packet (the module's pom.xml, first 160 lines):${line.separator}
                         failifexecutionfails="false" resultproperty="chromellm.pre.exit" timeout="${chromellm.timeoutMillis}"
                         output="${chromellm.reportDir}/pre-build.advice.txt" error="${chromellm.reportDir}/pre-build.stderr.log">
                       <arg value="-cp"/>
-                      <arg value="${chromellm.jar}"/>
+                      <arg value="${chromellm.engine.jar}"/>
                       <arg value="io.synexia.chromellm.standalone.StandaloneMain"/>
                       <arg value="--backend"/>
                       <arg value="${chromellm.backend}"/>
@@ -155,7 +169,8 @@ Supplied review packet (the module's pom.xml, first 160 lines):${line.separator}
                     <property name="chromellm.pre.message" value="none"/>
                     <echo file="${chromellm.reportDir}/pre-build.status">state=${chromellm.pre.state} exit=${chromellm.pre.exit} backend=${chromellm.backend}${line.separator}</echo>
                     <echo level="info">ChromeLLM pre-build advice: ${chromellm.pre.state} (provider exit ${chromellm.pre.exit}), reports in ${chromellm.reportDir}</echo>
-                    <echo level="info" unless:set="chromellm.engine.present">ChromeLLM engine jar not found at ${chromellm.jar}</echo>
+                    <echo level="info" if:set="chromellm.engine.jar" unless:set="chromellm.engine.present">ChromeLLM engine jar not found at ${chromellm.engine.jar}</echo>
+                    <echo level="info" unless:set="chromellm.engine.jar">ChromeLLM engine jar not found: ${chromellm.installed.count} chromellm-standalone versions installed; install exactly one or set chromellm.jar</echo>
                     <echo level="info" if:set="chromellm.engine.present" unless:set="chromellm.launcher">ChromeLLM engine needs Java 21 or newer: run Maven on it, or set CHROMELLM_JAVA_HOME or chromellm.java</echo>
                     <echo level="info" if:set="chromellm.pre.failed">ChromeLLM provider message: ${chromellm.pre.message}</echo>
                   </target>
@@ -174,7 +189,19 @@ Supplied review packet (the module's pom.xml, first 160 lines):${line.separator}
                       <fileset dir="${chromellm.reportDir}" includes="post-build.*"/>
                     </delete>
                     <property environment="chromellm.env"/>
-                    <available file="${chromellm.jar}" property="chromellm.engine.present"/>
+                    <condition property="chromellm.engine.jar" value="${chromellm.jar}">
+                      <not><equals arg1="${chromellm.jar}" arg2="" trim="true"/></not>
+                    </condition>
+                    <fileset id="chromellm.installed" erroronmissingdir="false"
+                        dir="${user.home}/.m2/repository/io/synexia/chromellm/chromellm-standalone">
+                      <filename regex="^([^/\\]+)[/\\]chromellm-standalone-\1\.jar$"/>
+                    </fileset>
+                    <resourcecount property="chromellm.installed.count" refid="chromellm.installed"/>
+                    <pathconvert property="chromellm.installed.jar" refid="chromellm.installed"/>
+                    <condition property="chromellm.engine.jar" value="${chromellm.installed.jar}">
+                      <equals arg1="${chromellm.installed.count}" arg2="1"/>
+                    </condition>
+                    <available if:set="chromellm.engine.jar" file="${chromellm.engine.jar}" property="chromellm.engine.present"/>
                     <available file="${chromellm.buildLog}" type="file" property="chromellm.log.present"/>
                     <condition property="chromellm.launcher" value="${chromellm.java}">
                       <not><equals arg1="${chromellm.java}" arg2="" trim="true"/></not>
@@ -220,7 +247,7 @@ Test report summaries (first 20 reports, first 12 lines each) and the build log 
                         failifexecutionfails="false" resultproperty="chromellm.post.exit" timeout="${chromellm.timeoutMillis}"
                         output="${chromellm.reportDir}/post-build.advice.txt" error="${chromellm.reportDir}/post-build.stderr.log">
                       <arg value="-cp"/>
-                      <arg value="${chromellm.jar}"/>
+                      <arg value="${chromellm.engine.jar}"/>
                       <arg value="io.synexia.chromellm.standalone.StandaloneMain"/>
                       <arg value="--backend"/>
                       <arg value="${chromellm.backend}"/>
@@ -261,7 +288,8 @@ Test report summaries (first 20 reports, first 12 lines each) and the build log 
                     <property name="chromellm.post.message" value="none"/>
                     <echo file="${chromellm.reportDir}/post-build.status">state=${chromellm.post.state} exit=${chromellm.post.exit} backend=${chromellm.backend}${line.separator}</echo>
                     <echo level="info">ChromeLLM post-build advice: ${chromellm.post.state} (provider exit ${chromellm.post.exit}), reports in ${chromellm.reportDir}</echo>
-                    <echo level="info" unless:set="chromellm.engine.present">ChromeLLM engine jar not found at ${chromellm.jar}</echo>
+                    <echo level="info" if:set="chromellm.engine.jar" unless:set="chromellm.engine.present">ChromeLLM engine jar not found at ${chromellm.engine.jar}</echo>
+                    <echo level="info" unless:set="chromellm.engine.jar">ChromeLLM engine jar not found: ${chromellm.installed.count} chromellm-standalone versions installed; install exactly one or set chromellm.jar</echo>
                     <echo level="info" if:set="chromellm.engine.present" unless:set="chromellm.launcher">ChromeLLM engine needs Java 21 or newer: run Maven on it, or set CHROMELLM_JAVA_HOME or chromellm.java</echo>
                     <echo level="info" if:set="chromellm.post.failed">ChromeLLM provider message: ${chromellm.post.message}</echo>
                   </target>

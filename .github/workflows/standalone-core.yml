@@ -109,9 +109,12 @@ jobs:
       - name: Verify JDK-only runtime modules
         shell: bash
         run: |
-          test "$(jdeps --print-module-deps standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar | tr -d '\r')" = java.base,java.net.http
+          version="$(mvn -B -ntp -q -DforceStdout -f standalone/pom.xml org.apache.maven.plugins:maven-help-plugin:3.5.2:evaluate -Dexpression=project.version | tr -d '\r')"
+          jar="standalone/target/chromellm-standalone-$version.jar"
+          test -f "$jar"
+          test "$(jdeps --print-module-deps "$jar" | tr -d '\r')" = java.base,java.net.http
           java --limit-modules java.base,java.net.http \
-            --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
+            --module-path "$jar" \
             --add-modules io.synexia.chromellm.standalone --validate-modules
   jni-synthetic:
     strategy:
@@ -505,6 +508,12 @@ jobs:
           python standalone/native/tests/lazy_runtime_smoke.py \
             --project standalone \
             --package standalone/target/fork-native/runtime-package
+      - name: Name the Java artifacts from the standalone project version
+        run: |
+          version="$(mvn -B -ntp -q -DforceStdout -f standalone/pom.xml org.apache.maven.plugins:maven-help-plugin:3.5.2:evaluate -Dexpression=project.version | tr -d '\r')"
+          [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]]
+          test -f "standalone/target/chromellm-standalone-$version.jar"
+          echo "STANDALONE_VERSION=$version" >> "$GITHUB_ENV"
       - name: Add the tested Java runtime and source identities
         run: |
           python - <<'PYTHON'
@@ -521,7 +530,7 @@ jobs:
           }[os.environ['RUNTIME_PLATFORM']]
           if values['os'] != expected_os or values['arch'].lower() not in expected_arches:
               raise SystemExit('Built native architecture does not match the release asset platform')
-          jar = Path('standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar')
+          jar = Path('standalone/target/chromellm-standalone-' + os.environ['STANDALONE_VERSION'] + '.jar')
           shutil.copy2(jar, package / jar.name)
           with (package / 'runtime.properties').open('a', encoding='utf-8') as output:
               output.write('platform=' + os.environ['RUNTIME_PLATFORM'] + '\n')
@@ -559,8 +568,8 @@ jobs:
         with:
           name: chromellm-packaged-native-${{ matrix.platform }}
           path: |
-            standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar
-            standalone/target/chromellm-standalone-0.1.0-SNAPSHOT-${{ matrix.platform }}-cpu.jar
+            standalone/target/chromellm-standalone-${{ env.STANDALONE_VERSION }}.jar
+            standalone/target/chromellm-standalone-${{ env.STANDALONE_VERSION }}-${{ matrix.platform }}-cpu.jar
           if-no-files-found: error
           retention-days: 30
       - name: Retain test logs
