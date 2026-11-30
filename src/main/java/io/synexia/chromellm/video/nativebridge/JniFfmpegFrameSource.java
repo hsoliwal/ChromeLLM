@@ -19,11 +19,21 @@ public final class JniFfmpegFrameSource implements VideoFrameSource {
         if (handle == 0L) {
             throw new IllegalStateException("native FFmpeg decoder failed to open input");
         }
-        this.info = new VideoStreamInfo(
-                NativeFfmpegDecoder.width(handle),
-                NativeFfmpegDecoder.height(handle),
-                NativeFfmpegDecoder.framesPerSecond(handle));
-        this.version = NativeFfmpegDecoder.version();
+        try {
+            this.info = new VideoStreamInfo(
+                    NativeFfmpegDecoder.width(handle),
+                    NativeFfmpegDecoder.height(handle),
+                    NativeFfmpegDecoder.framesPerSecond(handle));
+            this.version = NativeFfmpegDecoder.version();
+        } catch (RuntimeException | Error failure) {
+            // The caller cannot close an instance whose constructor did not return.
+            try {
+                close();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     @Override

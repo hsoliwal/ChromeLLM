@@ -55,3 +55,15 @@ if(FFMPEG_FOUND)
 else()
   message(STATUS "FFmpeg development libraries not found; chromellm_ffmpeg_jni will not be built")
 endif()
+
+# Constructor ownership regression fixture; never linked to or installed with a provider.
+include(CTest)
+if(BUILD_TESTING)
+  add_library(chromellm_ffmpeg_constructor_fixture SHARED
+      native/tests/ffmpeg_constructor_fixture.cpp)
+  target_include_directories(chromellm_ffmpeg_constructor_fixture PRIVATE ${JNI_INCLUDE_DIRS})
+  set_target_properties(chromellm_ffmpeg_constructor_fixture PROPERTIES
+      LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/test-fixtures>"
+      RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/test-fixtures>"
+      ARCHIVE_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/test-fixtures>")
+endif()
