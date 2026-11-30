@@ -50,3 +50,5 @@ jobs:
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/build
         run: mvn -B -Dchromellm.native.integration=true -DargLine="-Djava.library.path=${{ github.workspace }}/build" test
+      - if: runner.os == 'Windows'
+        run: mvn -B "-Dchromellm.native.integration=true" -Dtest=JniFfmpegConstructorTest test
