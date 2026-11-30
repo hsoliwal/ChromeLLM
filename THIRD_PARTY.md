@@ -2,7 +2,7 @@
 
 The fork's Chrome2api-derived work retains its original MIT LICENSE and copyright attribution/history. The former Chromium reference sources, Dawn generated headers, Windows ChromeML runner, DLLs and related executables have been removed from the current product tree. Git history remains intact; historical third-party rights and notices are not erased.
 
-Independent text inference now links to a separately installed `hsoliwal/synexia-llmcpp` llama.cpp C API (observed revision 650ac3739d993e1d425f2d5db3c4205b3606cc30). No external llama.cpp source, engine binary, GGUF model or tokenizer is vendored here. The test-only llama.h is a first-party synthetic subset, not an upstream header. Operators must review licenses, version pins, ABI and all native transitive dependencies before packaging.
+Independent text inference links to the llama.cpp C API, built from a separately obtained source checkout. When no checkout is supplied, the `native` Maven profile clones the private `hsoliwal/synexia-llmcpp` fork at revision 650ac3739d993e1d425f2d5db3c4205b3606cc30. CI builds from the public `ggml-org/llama.cpp` instead: commit 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b for the CPU runtimes and real-model tests, and commit dd099a6bf30c50627f6ae18915fbb687539a704d for the Dawn/WebGPU source build check. No external llama.cpp source, engine binary, GGUF model or tokenizer is vendored here. The test-only llama.h is a first-party synthetic subset, not an upstream header. Operators must review licenses, version pins, ABI and all native transitive dependencies before packaging.
 
 OpenCV, FFmpeg and OpenCL integrations for the unrelated image/video pipeline require separate build-specific license review. FFmpeg licensing can vary by compile options.
 

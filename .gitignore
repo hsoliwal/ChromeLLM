@@ -11,18 +11,10 @@
 
 # Logs and temporary outputs
 *.log
-runtime/api_server.stdout.log
-runtime/api_server.stderr.log
 tools/
 tmp/
 
-# Local model/runtime folders
-model/OptGuideOnDeviceModel/*/weights.bin
-runtime/optimization_guide_internal.dll
-runtime/webgpu_dawn.dll
-
-# Node / editor / OS
-node_modules/
+# Local environment / editor / OS
 .env
 .DS_Store
 Thumbs.db
