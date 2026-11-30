@@ -11,6 +11,9 @@ on:
       - feature/media-production-pipeline
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   java:
     runs-on: ubuntu-latest
