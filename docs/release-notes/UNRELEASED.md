@@ -4,12 +4,11 @@
 > published from this repository. The owner has not chosen what is released,
 > the version numbers, the channel or a date (see "Open before release").
 >
-> - Checked against `main` at `a0460985c846` (merge of #116, 2026-11-30).
-> - Itemises the pull requests merged into `main` from #104 to #116
+> - Checked against `main` at `eafcbaf3c4d3` (merge of #117, 2026-11-30).
+> - Itemises the pull requests merged into `main` from #104 to #117
 >   (2026-11-25 to 2026-11-30). Earlier history is summarised. #105 was closed
 >   without merging, and #107 was merged into a feature branch that #108 then
->   merged into `main`. #117 was still open when this was written and is not
->   included.
+>   merged into `main`.
 > - The POMs still say `0.1.0-SNAPSHOT` (`chromellm-standalone`) and
 >   `1.0.0-SNAPSHOT` (`chromellm-diffusion`). The only GitHub release is a model
 >   prerelease, `model-smollm2-135m-q4km-8030f045` (2026-10-31).
@@ -118,7 +117,7 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   release exists.
 - **Not on Maven Central.** #113 says so explicitly.
 
-## What changed recently (#111 to #116, 2026-11-29 to 2026-11-30)
+## What changed recently (#111 to #117, 2026-11-29 to 2026-11-30)
 
 ### Media library
 
@@ -206,6 +205,15 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
     the POM.
   - `.gitignore` drops entries for the removed Chrome runner and
     `node_modules/`.
+- **The other native build examples use the public source too (#117).** In
+  `README.md`, `standalone/README.md`, `standalone/MAVEN_MODEL_TEST.md`,
+  `standalone/NATIVE_MAVEN_BUILD.md` and `standalone/FORK_NATIVE_SMART_BUILD.md`,
+  each example now either uses the public `ggml-org/llama.cpp` with the same
+  profiles and properties as the matching CI job, or says that it needs access
+  to the private repository. The WebGPU sections link to `ggml-org/llama.cpp`
+  at `dd099a6b`. The `-Pnative -Dchromellm.native.backend=webgpu` example notes
+  that CI runs no public-source WebGPU build. No build default, POM, workflow
+  or Java file changed.
 
 ## Earlier changes in this range (#104 to #110, 2026-11-25 to 2026-11-27)
 
@@ -312,7 +320,7 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   not run a model.
 - **The default native build needs a private repository.** `-Pnative` clones
   `hsoliwal/synexia-llmcpp`, which is private, so it fails without access.
-  #116 documents the public route that CI uses (see above).
+  #116 and #117 document the public route that CI uses (see above).
 - **Platforms built and tested in CI** (CPU only): linux-x86_64,
   windows-x86_64 and macos-aarch64. CI builds no WebGPU classifier and nothing
   for Linux ARM64 or macOS x86-64, which the classifier table also lists.
@@ -334,10 +342,13 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
 
 ## Test status at the time of writing
 
-- **`java-native-diffusion-gpu-vision`** passed on `main` at `a0460985c846`
-  (run 46346849440, 2026-11-30) and at the merge of #115 (run 46346826170).
-- **`Standalone inference`** was still queued for both merges (runs
-  46346849467 and 46346825985) when this was written.
+- **`java-native-diffusion-gpu-vision`** passed on `main` at the merges of
+  #115 (run 46346826170) and #116 (run 46346849440, `a0460985c846`). Its run
+  for the merge of #117 (46358546641) was queued when this was written; it
+  passed on the head of #117 (run 46354997701).
+- **`Standalone inference`** was still queued for the merges of #115, #116 and
+  #117 (runs 46346825985, 46346849467 and 46358546715), and for the head of
+  #117, when this was written.
   - It passed on the pull-request heads of #115 (`9e81b884`, run 46345537776)
     and #116 (`585a2069`, run 46343193368). Neither head contains the other
     pull request, so no completed run covers the merged `main` tree.
@@ -348,7 +359,8 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
     tree as that merge, passed with 15 jobs, and `publish-runtime` was
     skipped.
 - **`Maven pinned Dawn WebGPU artifact`** runs on pull requests only. It passed
-  on the heads of #115 and #116 (runs 46345537720 and 46343193381).
+  on the heads of #115 and #116 (runs 46345537720 and 46343193381) and was
+  queued for the head of #117.
 - The default Java lane of `java-native-diffusion-gpu-vision` skips 10
   optional native integration tests (75 tests, 10 skips, as reported in #114).
   The Ubuntu native lane runs them.
@@ -372,5 +384,5 @@ decision.
   `src/main/resources`, so its JAR carries no licence file.
 - `THIRD_PARTY.md` does not mention JNA 5.17.0 or Jackson 2.20.0, which the
   root project depends on (`pom.xml:6-10`).
-- SPDX headers in the 286 files at `a0460985c846`: 77 `MIT`, 1
+- SPDX headers in the 286 files at `eafcbaf3c4d3`: 77 `MIT`, 1
   `MIT AND Apache-2.0`, 16 `Apache-2.0` and 192 with no header.
