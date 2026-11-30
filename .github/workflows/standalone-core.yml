@@ -32,15 +32,16 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
       - run: mvn -B -ntp -f standalone/pom.xml verify
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Verify exact native smoke prompt bytes and receipts
@@ -135,12 +136,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
       - name: Reject legacy embedded browser runtime files
         run: |
@@ -210,16 +212,17 @@ jobs:
     env:
       LLAMA_COMMIT: 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ggml-org/llama.cpp
           ref: 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
@@ -229,7 +232,7 @@ jobs:
         shell: bash
         run: echo "MODEL_CACHE=$RUNNER_TEMP/chromellm-models" >> "$GITHUB_ENV"
       - name: Reuse checksum-verified model cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.MODEL_CACHE }}
           key: chromellm-gguf-8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684
@@ -277,7 +280,7 @@ jobs:
           fi
       - name: Retain real-model test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: real-model-profile-tests
           path: |
@@ -292,16 +295,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/chromellm
           key: linux-x64-chromellm-binaries-${{ hashFiles('standalone/src/main/java/io/synexia/chromellm/standalone/NativeBuildArtifacts.java') }}
@@ -326,7 +330,7 @@ jobs:
       - name: Repeat Dawn binary execution using the offline verified cache
         run: mvn -o -B -ntp -f standalone/pom.xml -Pdawn-binary verify
       - name: Checkout the public source used by the existing real-model CI
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggml-org/llama.cpp
           ref: 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
@@ -355,15 +359,16 @@ jobs:
       MODEL_BYTES: '105454144'
       MODEL_URL: https://github.com/hsoliwal/ChromeLLM/releases/download/model-smollm2-135m-q4km-8030f045/weights.bin
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
       - name: Check out exact public llama.cpp source for the CPU test
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggml-org/llama.cpp
           ref: 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
@@ -468,22 +473,23 @@ jobs:
         run: |
           git config --global core.autocrlf false
           git config --global core.eol lf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Reject unpinned supplied native checkouts offline
         run: python standalone/native/tests/native_superbuild_source_pin_test.py
       - name: Check out the exact native implementation
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.NATIVE_SOURCE_REPOSITORY }}
           ref: ${{ env.NATIVE_SOURCE_COMMIT }}
@@ -540,7 +546,7 @@ jobs:
               output.write('java.sha256=' + hashlib.sha256(jar.read_bytes()).hexdigest() + '\n')
               output.write('java.bytes=' + str(jar.stat().st_size) + '\n')
           PYTHON
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: chromellm-native-${{ matrix.platform }}
           path: standalone/target/fork-native/runtime-package/
@@ -564,7 +570,7 @@ jobs:
             exit 1
           fi
       - name: Retain the actual tested native classifier JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: chromellm-packaged-native-${{ matrix.platform }}
           path: |
@@ -574,7 +580,7 @@ jobs:
           retention-days: 30
       - name: Retain test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: chromellm-runtime-tests-${{ matrix.platform }}
           path: |
@@ -609,18 +615,18 @@ jobs:
         run: |
           git config --global core.autocrlf false
           git config --global core.eol lf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Download this run's exact platform runtime bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: chromellm-native-${{ matrix.platform }}
           path: downloaded-runtime
@@ -634,7 +640,7 @@ jobs:
             --expected-platform "${{ matrix.platform }}"
       - name: Retain consumer commands, class origins and runtime checks
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: chromellm-runtime-consumer-tests-${{ matrix.platform }}
           path: |
@@ -654,7 +660,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: chromellm-native-*
           path: bundles
