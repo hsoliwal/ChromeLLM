@@ -15,8 +15,12 @@ GGUF and run Java/JNI inference. Downloads use a reverified SHA-256 cache and ho
 Maven offline mode. See the [binary build guide](standalone/FORK_NATIVE_SMART_BUILD.md#maven-downloads-and-tests-binary-inputs).
 
 **Fork-native Maven smart build:** `-Pfork-native` verifies an explicitly pinned
-local `synexia-llmcpp` source checkout and compiles the JNI bridge through CMake,
-with optional separately installed Dawn/WebGPU. `-Psmart-build` runs an explicit
+local llama.cpp source checkout and compiles the JNI bridge through CMake,
+with optional separately installed Dawn/WebGPU. CI uses the public
+`ggml-org/llama.cpp` at commit `889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`
+([command](standalone/MAVEN_MODEL_TEST.md#build-and-test-with-one-maven-invocation));
+a checkout of the private `hsoliwal/synexia-llmcpp` fork also works if you have
+access to it. `-Psmart-build` runs an explicit
 Java 21 local-inference recipe during Maven `verify` and writes a hash-bound
 candidate only under `standalone/target/smart-build/`. Neither profile needs
 a browser. The ordinary Maven build remains unchanged. See
