@@ -50,3 +50,41 @@ jobs:
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/build
         run: mvn -B -Dchromellm.native.integration=true -DargLine="-Djava.library.path=${{ github.workspace }}/build" test
+      # Windows runs the same native integration test command as Linux. The Visual Studio
+      # generator writes the DLLs to build\Release, and Windows resolves a JNI DLL's own
+      # dependencies (chromellm_gpu_jni.dll needs chromellm_gpu.dll) through PATH rather than
+      # java.library.path, so that directory goes on both.
+      # CMake builds chromellm_opencv_jni and chromellm_ffmpeg_jni only when it finds the OpenCV
+      # and FFmpeg development libraries, and this runner has neither. Each test that loads one
+      # of those DLLs is left out exactly when its DLL was not built, with a notice in the run.
+      - name: Native integration tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nativeDir = Join-Path $env:GITHUB_WORKSPACE 'build\Release'
+          foreach ($name in @('chromellm_gpu.dll', 'chromellm_gpu_jni.dll')) {
+            if (-not (Test-Path -PathType Leaf (Join-Path $nativeDir $name))) {
+              throw "Missing native artifact: $name"
+            }
+          }
+          $env:PATH = "$nativeDir;$env:PATH"
+          $requiredLibrary = [ordered]@{
+            'OpenCvVisionProcessorIntegrationTest' = 'chromellm_opencv_jni.dll'
+            'JniFfmpegFrameSourceIntegrationTest' = 'chromellm_ffmpeg_jni.dll'
+          }
+          $excludes = @()
+          foreach ($test in $requiredLibrary.Keys) {
+            $library = $requiredLibrary[$test]
+            if (-not (Test-Path -PathType Leaf (Join-Path $nativeDir $library))) {
+              Write-Output "::notice title=Windows native test not run::$test needs $library, which CMake did not build on this runner"
+              $excludes += "**/$test.java"
+            }
+          }
+          $arguments = @('-B', '-Dchromellm.native.integration=true', "-DargLine=-Djava.library.path=$nativeDir")
+          if ($excludes.Count -gt 0) {
+            $excludesFile = Join-Path $env:RUNNER_TEMP 'windows-native-test-excludes.txt'
+            Set-Content -Path $excludesFile -Value $excludes -Encoding utf8NoBOM
+            $arguments += "-Dsurefire.excludesFile=$excludesFile"
+          }
+          & mvn @arguments test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
