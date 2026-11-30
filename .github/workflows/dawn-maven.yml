@@ -22,12 +22,13 @@ jobs:
             fork_compile: false
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-jdk: false
           cache-dependency-path: standalone/pom.xml
       - name: Offline pinned archive and cache regressions
         shell: bash
@@ -56,7 +57,7 @@ jobs:
           cmake --build standalone/target/dawn-probe
       - name: Checkout pinned public llama.cpp donor for independent source-link check
         if: matrix.fork_compile
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggml-org/llama.cpp
           ref: dd099a6bf30c50627f6ae18915fbb687539a704d
