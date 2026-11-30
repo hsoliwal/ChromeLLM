@@ -94,6 +94,44 @@ provider initialization, and writes its candidate text and receipt under
 `standalone/target/smart-build`. It preserves existing source files. The default
 Java-only Maven build and the separate synthetic JNI profile remain available.
 
+## Manual test: packaged native JAR with Smart Build
+
+`SmartBuildModelIntegrationTestMain` (under `src/test/java`) is a manual test. No
+Maven profile, workflow or script runs it. It copies a main JAR and a native
+classifier JAR into a new temporary directory and runs `SmartBuildMain` twice in
+child JVMs with `-Xcheck:jni`. The first run acquires the model; the second runs
+with `-Dchromellm.offline=true` and an unreachable model URL, so it must reuse the
+verified cache. The test checks the model digest, the candidate, recipe and
+prompt hashes in each receipt, that the second candidate equals the first, and
+that the cached model was not rewritten. It deletes its temporary directory
+afterwards.
+
+Its arguments are the main JAR, the native classifier JAR, an HTTPS model URL, the
+model's SHA-256, and optionally a local copy of the model to seed the cache, in
+which case nothing is downloaded. The test's recipe limits the model to 2,097,152
+bytes, so the 105,454,144-byte SmolLM2 model above is refused. Use a small model
+such as the `stories260K.gguf` pinned in
+[`examples/smart-build-packaged-smoke.properties`](examples/smart-build-packaged-smoke.properties).
+
+Build the main JAR, the CPU classifier JAR and the test classes with the `native`
+profile (see [native Maven builds](README.md#build-and-consume-native-maven-artifacts)).
+Then run this from the repository root on Linux x86-64:
+
+```sh
+VERSION="$(mvn -q -DforceStdout -f standalone/pom.xml help:evaluate -Dexpression=project.version)"
+java -cp standalone/target/test-classes \
+  io.synexia.chromellm.standalone.SmartBuildModelIntegrationTestMain \
+  "standalone/target/chromellm-standalone-$VERSION.jar" \
+  "standalone/target/chromellm-standalone-$VERSION-linux-x86_64-cpu.jar" \
+  https://huggingface.co/ggml-org/tiny-llamas/resolve/def3e2dd70df35ecbf6403ea347de4c5977220c1/stories260K.gguf \
+  047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b
+```
+
+On another platform, use its classifier, for example `windows-x86_64-cpu` or
+`macos-aarch64-cpu`. A pass prints `real packaged JNI smart-build integration
+passed` with `download=HTTPS_EXECUTED`, or `download=NOT_EXECUTED_PREVERIFIED_CACHE_SEED`
+when a seed was given. Any failure throws and exits non-zero.
+
 ## What the real gate checks
 
 The test confirms the exact model bytes and GGUF signature, nonempty native

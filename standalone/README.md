@@ -109,25 +109,42 @@ native engine. To build the CPU native artifact as well:
 mvn -f standalone/pom.xml -Pnative verify
 ```
 
-The first native build fetches `hsoliwal/synexia-llmcpp` at the complete commit
-declared in the POM. Git must already have access to that fork; credentials are
-handled by Git's normal credential configuration. There is no anonymous upstream
-fallback. Source downloads occur only in the explicitly selected native build,
-under `target/native-build/sources`, and later builds reuse that checkout. Maven
-`clean` removes that build cache. An existing checkout can be used without Git
-downloads:
+Without a supplied checkout, the native build clones `hsoliwal/synexia-llmcpp` at
+the commit in `chromellm.llama.revision` (`650ac3739d993e1d425f2d5db3c4205b3606cc30`).
+**That repository is private**, so the command above fails unless Git can already
+authenticate to it; credentials are handled by Git's normal credential
+configuration. The clone URL is fixed in `native-superbuild/CMakeLists.txt`, and
+there is no anonymous upstream fallback. Source downloads occur only in the
+explicitly selected native build, under `target/native-build/sources`, and later
+builds reuse that checkout. Maven `clean` removes that build cache.
+
+### Build from the public llama.cpp source
+
+Without access to the private repository, supply a checkout of the public
+[`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp), as CI does. Pass
+its path in `chromellm.llama.source` and its exact commit in
+`chromellm.llama.revision`; the build fails if the checkout's `HEAD` is a
+different commit. `-Dchromellm.native.fetch=false` turns source downloads off, so
+a missing checkout fails instead of being cloned. The CI `native-runtime` job
+builds and tests the CPU artifact this way at commit
+`889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`:
 
 ```sh
+git clone https://github.com/ggml-org/llama.cpp.git /absolute/path/to/llama.cpp
+git -C /absolute/path/to/llama.cpp checkout --detach 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
 mvn -f standalone/pom.xml -Pnative \
-  -Dchromellm.llama.source=/absolute/path/to/synexia-llmcpp \
+  -Dchromellm.llama.source=/absolute/path/to/llama.cpp \
+  -Dchromellm.llama.revision=889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b \
   -Dchromellm.native.fetch=false verify
 ```
 
+The same properties also accept an existing `hsoliwal/synexia-llmcpp` checkout.
 Supplied checkouts remain caller-owned and are never reset or rewritten. They
 must provide compatible headers and source; the fork's CMake build and JNI
-compiler validate that contract. Downloaded checkouts are pinned to complete
-40-character Git commits. Custom revision properties also require complete
-commit IDs.
+compiler validate that contract. Downloaded and supplied checkouts are pinned to
+complete 40-character Git commits. Custom revision properties also require
+complete commit IDs. CI builds only the CPU artifact this way; it does not build
+the WebGPU artifact described next.
 
 ### Dawn/WebGPU build
 
@@ -167,13 +184,21 @@ The Java coordinates remain
 `io.synexia.chromellm:chromellm-standalone:0.1.0-SNAPSHOT`. Native artifacts use
 those same coordinates with a classifier combining the platform and backend:
 
-| Platform | CPU classifier | WebGPU classifier |
-| --- | --- | --- |
-| Linux x86-64 | `linux-x86_64-cpu` | `linux-x86_64-webgpu` |
-| Linux ARM64 | `linux-aarch64-cpu` | `linux-aarch64-webgpu` |
-| Windows x86-64 | `windows-x86_64-cpu` | `windows-x86_64-webgpu` |
-| macOS x86-64 | `macos-x86_64-cpu` | `macos-x86_64-webgpu` |
-| macOS ARM64 | `macos-aarch64-cpu` | `macos-aarch64-webgpu` |
+| Platform | CPU classifier | WebGPU classifier | Built and tested in CI |
+| --- | --- | --- | --- |
+| Linux x86-64 | `linux-x86_64-cpu` | `linux-x86_64-webgpu` | CPU only |
+| Linux ARM64 | `linux-aarch64-cpu` | `linux-aarch64-webgpu` | No |
+| Windows x86-64 | `windows-x86_64-cpu` | `windows-x86_64-webgpu` | CPU only |
+| macOS x86-64 | `macos-x86_64-cpu` | `macos-x86_64-webgpu` | No |
+| macOS ARM64 | `macos-aarch64-cpu` | `macos-aarch64-webgpu` | CPU only |
+
+CI builds three of these classifiers, all CPU: the `native-runtime` job in
+`.github/workflows/standalone-core.yml` builds them on `ubuntu-22.04`,
+`windows-2022` and `macos-15` from the public `ggml-org/llama.cpp` source, then
+runs real CPU inference with the SmolLM2-135M test model from each classifier
+JAR, on the classpath and on the module path. CI builds no WebGPU classifier and
+nothing for Linux ARM64 or macOS x86-64. Those entries name what the build would
+produce on such a host; CI does not build or test them.
 
 Classifiers describe the build target; they do not certify every operating-system
 version, driver or model. CPU and WebGPU packages have distinct identities, so
