@@ -15,14 +15,22 @@ six-argument entry point for a caller-pinned model, exact size and Maven offline
 
 ## Build and test with one Maven invocation
 
-Supply a clean, pinned llama.cpp source checkout, including your existing
-`hsoliwal/synexia-llmcpp` fork:
+Supply a clean llama.cpp source checkout and its full 40-character commit. This
+example uses the public [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp)
+at commit `889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`, the source and profiles the
+`real-model` CI job uses:
 
 ```sh
+git clone https://github.com/ggml-org/llama.cpp.git /absolute/path/to/llama.cpp
+git -C /absolute/path/to/llama.cpp checkout --detach 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
 mvn -B -ntp -f standalone/pom.xml -Pfork-native,real-model-test \
-  -Dchromellm.fork.source=/absolute/path/to/synexia-llmcpp \
-  -Dchromellm.fork.commit=YOUR_CHECKOUT_FULL_40_HEX_COMMIT verify
+  -Dchromellm.fork.source=/absolute/path/to/llama.cpp \
+  -Dchromellm.fork.commit=889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b verify
 ```
+
+A checkout of the private `hsoliwal/synexia-llmcpp` fork also works if you have
+access to that repository. Pass its path in `chromellm.fork.source` and its own
+full commit in `chromellm.fork.commit`.
 
 The `fork-native` profile validates the exact Git revision and clean worktree,
 then runs the existing CMake JNI build. The `real-model-test` profile performs
@@ -67,8 +75,8 @@ Repeat the invocation with `-o` after the Maven plugins and model are cached:
 
 ```sh
 mvn -o -B -ntp -f standalone/pom.xml -Pfork-native,real-model-test \
-  -Dchromellm.fork.source=/absolute/path/to/synexia-llmcpp \
-  -Dchromellm.fork.commit=YOUR_CHECKOUT_FULL_40_HEX_COMMIT verify
+  -Dchromellm.fork.source=/absolute/path/to/llama.cpp \
+  -Dchromellm.fork.commit=889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b verify
 ```
 
 `${session.offline}` reaches the model resolver. A missing cache entry fails

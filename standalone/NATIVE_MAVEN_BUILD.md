@@ -4,13 +4,17 @@ ChromeLLM's browser-free text runtime is Java 21 plus a separately supplied, lic
 
 ## Select one explicit native source
 
-A native fork is an implementation input, not a Maven runtime dependency. For example, an operator with access to `hsoliwal/synexia-llmcpp` may separately check out that repository and record its exact commit before building:
+A native fork is an implementation input, not a Maven runtime dependency. Check out a compatible llama.cpp source separately and record its exact commit before building. For example, the `real-cpu-smart-build` CI job builds the CPU bridge this way from the public [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) at commit `889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`:
 
 ```sh
-git -C /absolute/path/to/synexia-llmcpp rev-parse HEAD
+git clone https://github.com/ggml-org/llama.cpp.git /absolute/path/to/llama.cpp
+git -C /absolute/path/to/llama.cpp checkout --detach 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b
+git -C /absolute/path/to/llama.cpp rev-parse HEAD
 mvn -B -ntp -f standalone/pom.xml -Pnative-fork \
-  -Dchromellm.native.source=/absolute/path/to/synexia-llmcpp verify
+  -Dchromellm.native.source=/absolute/path/to/llama.cpp verify
 ```
+
+An operator with access to the private `hsoliwal/synexia-llmcpp` fork may supply a checkout of that repository the same way.
 
 `native-fork` requires `chromellm.native.source`; an absent/blank value fails in Maven's validate phase. CMake also checks the required `llama.h` and `ggml-backend.h` source layout. Java contracts compile and run with the same Maven build. Maven writes the native build tree to `standalone/target/native-fork`, never inside the donor checkout, and does not mutate or fetch the donor. On Windows, use an absolute path accepted by CMake.
 
@@ -18,9 +22,11 @@ For a qualified Dawn/WebGPU source build, explicitly opt in:
 
 ```sh
 mvn -B -ntp -f standalone/pom.xml -Pnative-fork \
-  -Dchromellm.native.source=/absolute/path/to/synexia-llmcpp \
+  -Dchromellm.native.source=/absolute/path/to/llama.cpp \
   -Dchromellm.native.webgpu=ON verify
 ```
+
+The `dawn-maven` CI workflow runs this build on Linux, with the `native-dawn` installer described below, from the public `ggml-org/llama.cpp` at commit `dd099a6bf30c50627f6ae18915fbb687539a704d`.
 
 The supplied checkout must actually support GGML WebGPU and CMake must be able to find a compatible Dawn package (for example, through the operator's `CMAKE_PREFIX_PATH` or `Dawn_DIR`). There is no silent GPU-to-CPU substitution when WebGPU is explicitly requested. No native model or device inference test runs automatically because a licensed GGUF and a supported device are operator-specific. Use an explicit JNI library and local model path, or select the packaged-runtime and lazy-model options documented below.
 

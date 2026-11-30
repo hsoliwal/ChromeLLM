@@ -161,6 +161,15 @@ tests and command-line shader tools are disabled for this compute runtime build.
 Both native build entry points reject Emscripten/browser targets. The Java and
 native test suites do not require Node.js or a browser installation.
 
+Without `chromellm.llama.source`, this command also clones llama.cpp from the
+private `hsoliwal/synexia-llmcpp`; the Dawn fork it clones, `hsoliwal/dawn`, is
+public. To build from a public llama.cpp checkout, add the
+`chromellm.llama.source` and `chromellm.llama.revision` properties shown above.
+Leave `chromellm.native.fetch` at `true` unless you also supply
+`chromellm.dawn.source` or `chromellm.dawn.prefix`, because that property also
+controls the Dawn download. CI does not run this command, so this combination is
+untested.
+
 Use `-Dchromellm.dawn.source=/path/to/dawn` for an existing source tree, or
 `-Dchromellm.dawn.prefix=/path/to/dawn/install` for an installed CMake package.
 Source and prefix are mutually exclusive. An installed package must be accompanied
@@ -309,14 +318,20 @@ download to 120 seconds, and runs a short CPU prompt. It is a runtime smoke test
 not a quality benchmark. Model bytes stay in `target/model-cache` and are never
 added to the Java/native JARs or source repository.
 
-Build the runtime from source and run that same recipe in one Maven invocation:
+Build the runtime from source and run that same recipe in one Maven invocation.
+This example uses the public `ggml-org/llama.cpp` checkout from
+[Build from the public llama.cpp source](#build-from-the-public-llamacpp-source):
 
 ```sh
 mvn -f standalone/pom.xml -Pnative,smart-build \
-  -Dchromellm.llama.source=/absolute/path/to/synexia-llmcpp \
+  -Dchromellm.llama.source=/absolute/path/to/llama.cpp \
+  -Dchromellm.llama.revision=889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b \
   -Dchromellm.native.fetch=false \
   -Dchromellm.smart.recipe=examples/smart-build-packaged-smoke.properties verify
 ```
+
+With access to the private `hsoliwal/synexia-llmcpp`, you can supply its checkout
+instead and set `chromellm.llama.revision` to that checkout's commit.
 
 Smart-build resolves relative prompt/model/cache paths against the standalone
 project. It creates a missing cache only under Maven's `target` directory;
@@ -346,7 +361,7 @@ macOS; those checks do not claim real GPU inference.
 | `chromellm.packaged.modelCache` | empty; `chromellm.artifact.cache` with `real-model` | Opt in to pinned real-model inference through the packaged factory |
 | `chromellm.cmake` / `chromellm.ctest` | `cmake` / `ctest` | Explicit tool executables |
 | `chromellm.native.toolchain` | empty | Optional CMake toolchain file |
-| `chromellm.llama.revision` / `chromellm.dawn.revision` | POM commit pins | Revision for an automatically fetched fork |
+| `chromellm.llama.revision` / `chromellm.dawn.revision` | POM commit pins | Commit to fetch, and the commit that a checkout supplied in `chromellm.llama.source` / `chromellm.dawn.source` must match. The default llama pin `650ac3739d993e1d425f2d5db3c4205b3606cc30` is a commit of the private `hsoliwal/synexia-llmcpp`; with a public `ggml-org/llama.cpp` checkout, set it to that checkout's commit (CI uses `889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`) |
 
 The packaged source build uses static engine dependencies where supported,
 linked GGML providers, baseline CPU instruction settings, and no OpenMP runtime.
@@ -357,11 +372,19 @@ fresh JVMs through both classpath and module path. It requires execution on the
 matching target system; device enumeration does not execute a trained model.
 
 To exercise `fromPackagedRuntimeOnDevice` with the pinned licensed real model,
-combine the existing native classifier build and model provisioning profiles:
+combine the existing native classifier build and model provisioning profiles.
+The CI `native-runtime` job runs this with the public `ggml-org/llama.cpp`
+checkout from [Build from the public llama.cpp source](#build-from-the-public-llamacpp-source):
 
 ```sh
-mvn -B -ntp -f standalone/pom.xml -Pnative,real-model verify
+mvn -B -ntp -f standalone/pom.xml -Pnative,real-model \
+  -Dchromellm.llama.source=/absolute/path/to/llama.cpp \
+  -Dchromellm.llama.revision=889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b \
+  -Dchromellm.native.fetch=false verify
 ```
+
+Without `chromellm.llama.source`, the build clones the private
+`hsoliwal/synexia-llmcpp` and needs access to it.
 
 This builds the actual platform/backend classifier JAR with the existing native
 installer. Model provisioning uses `chromellm.artifact.cache`; the packaged test
@@ -434,8 +457,10 @@ To select a tier, provide `--tier fast|reasoning|frontier` and the matching
 `--fast-model`, `--reasoning-model`, or `--frontier-model` path. Do not mix
 `--tier` with `--model`. The selected model is the only model opened.
 
-The existing `hsoliwal/synexia-llmcpp` fork contains GGML's WebGPU backend
-that links Dawn. Build and qualify an independently supplied llama.cpp CLI with
+GGML's WebGPU backend, which links Dawn, is in the public `ggml-org/llama.cpp`
+(for example at commit `dd099a6bf30c50627f6ae18915fbb687539a704d`, the source of
+CI's Dawn/WebGPU build check) and in the private `hsoliwal/synexia-llmcpp` fork.
+Build and qualify an independently supplied llama.cpp CLI with
 `-DGGML_WEBGPU=ON` and a compatible installed Dawn package. First inspect the
 runtime's `llama-cli --list-devices` output to learn its *exact* device ID.
 Then run (illustrative device name; replace with the discovered value):
@@ -502,7 +527,7 @@ fail instead of silently appearing to change the selected provider.
 
 ## Build JNI from an independently licensed llama.cpp
 
-Reference fork: hsoliwal/synexia-llmcpp at commit 650ac3739d993e1d425f2d5db3c4205b3606cc30. The build's library headers and ABI must be compatible; this repository does not vendor llama.cpp or weights.
+Reference fork: hsoliwal/synexia-llmcpp at commit 650ac3739d993e1d425f2d5db3c4205b3606cc30, a private repository. CI builds the JNI bridge from the public ggml-org/llama.cpp at commit 889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b instead. The build's library headers and ABI must be compatible; this repository does not vendor llama.cpp or weights.
 
 On Linux:
 
@@ -539,13 +564,13 @@ The JNI provider supports decoder-only text models. It uses one model handle per
 
 ## Local Dawn/WebGPU inference
 
-The existing `ggml-webgpu` provider in [synexia-llmcpp](https://github.com/hsoliwal/synexia-llmcpp/tree/650ac3739d993e1d425f2d5db3c4205b3606cc30/ggml/src/ggml-webgpu) consumes the native `dawn::webgpu_dawn` library exported by [Dawn](https://github.com/hsoliwal/dawn). ChromeLLM reuses that provider through its existing JNI bridge. It does not load Chrome-managed DLLs or model assets.
+The existing `ggml-webgpu` provider in llama.cpp (for example in the public [`ggml-org/llama.cpp` at commit `dd099a6`](https://github.com/ggml-org/llama.cpp/tree/dd099a6bf30c50627f6ae18915fbb687539a704d/ggml/src/ggml-webgpu); the private `hsoliwal/synexia-llmcpp` fork also contains it) consumes the native `dawn::webgpu_dawn` library exported by [Dawn](https://github.com/hsoliwal/dawn). ChromeLLM reuses that provider through its existing JNI bridge. It does not load Chrome-managed DLLs or model assets.
 
-Build and install a compatible native Dawn checkout using its [CMake instructions](https://github.com/hsoliwal/dawn/blob/f3f2d30c79eb277903ab0430051a9e088678d315/docs/quickstart-cmake.md), with `DAWN_ENABLE_INSTALL=ON`. Then supply the installed Dawn package and a local llama.cpp source checkout:
+Build and install a compatible native Dawn checkout using its [CMake instructions](https://github.com/hsoliwal/dawn/blob/f3f2d30c79eb277903ab0430051a9e088678d315/docs/quickstart-cmake.md), with `DAWN_ENABLE_INSTALL=ON`. Then supply the installed Dawn package and a local llama.cpp source checkout, such as the public `ggml-org/llama.cpp` at commit `dd099a6bf30c50627f6ae18915fbb687539a704d`:
 
 ```sh
 cmake -S standalone/native -B standalone/native/build-webgpu \
-  -DCHROMELLM_LLAMA_SOURCE_DIR=/path/to/synexia-llmcpp \
+  -DCHROMELLM_LLAMA_SOURCE_DIR=/path/to/llama.cpp \
   -DCHROMELLM_WEBGPU=ON \
   -DGGML_BACKEND_DL=OFF \
   -DGGML_WEBGPU_DEBUG=OFF \
@@ -564,7 +589,7 @@ java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
 
 The source-build option uses linked GGML providers (`GGML_BACKEND_DL=OFF`) and delegates WebGPU configuration to llama.cpp. The CMake source-build path does not download source or models. The independently installed Dawn package and its build prerequisites must already be available.
 
-Alternatively, point `Dawn_DIR` at the directory containing the installed `DawnConfig.cmake`. When building llama.cpp separately for the prebuilt-library path, enable `GGML_WEBGPU=ON` and keep `GGML_BACKEND_DL=OFF`; use the resulting matching llama/GGML libraries above. The pinned [WebGPU build](https://github.com/hsoliwal/synexia-llmcpp/blob/650ac3739d993e1d425f2d5db3c4205b3606cc30/ggml/src/ggml-webgpu/CMakeLists.txt) requires Python 3 to embed WGSL shaders. Keep the three WebGPU debug/profile flags off for binary stdio sessions because those modes can write native diagnostics to stdout. Device enumeration observes registered providers; it does not automatically load backend plugins.
+Alternatively, point `Dawn_DIR` at the directory containing the installed `DawnConfig.cmake`. When building llama.cpp separately for the prebuilt-library path, enable `GGML_WEBGPU=ON` and keep `GGML_BACKEND_DL=OFF`; use the resulting matching llama/GGML libraries above. llama.cpp's [WebGPU build](https://github.com/ggml-org/llama.cpp/blob/dd099a6bf30c50627f6ae18915fbb687539a704d/ggml/src/ggml-webgpu/CMakeLists.txt) requires Python 3 to embed WGSL shaders. Keep the three WebGPU debug/profile flags off for binary stdio sessions because those modes can write native diagnostics to stdout. Device enumeration observes registered providers; it does not automatically load backend plugins.
 
 `--compute-backend auto` is the JNI default and preserves the original provider behavior and JNI entry point. `cpu` explicitly selects the CPU provider and requires `--gpu-layers 0`. `webgpu` explicitly selects the WebGPU provider and requires a positive layer count; an absent provider fails instead of silently substituting CPU. These options are valid only with `--backend jni`. The original public Java constructor and JNI `nOpen` entry point remain available.
 

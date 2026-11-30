@@ -133,6 +133,9 @@ mvn -B -ntp -f standalone/pom.xml -Psmart-build \
 ```
 
 Use `-Pnative,smart-build` to build and consume the matching package locally.
+By default that build clones the private `hsoliwal/synexia-llmcpp`; without access
+to it, add the public-source properties from
+[Build from the public llama.cpp source](README.md#build-from-the-public-llamacpp-source).
 The package resource manifest, native installer, dependency notices, classifiers,
 CTest packaging fixtures and clean consumer remain described in
 [the native Maven artifact workflow](README.md#build-and-consume-native-maven-artifacts).
@@ -153,10 +156,11 @@ mvn -B -ntp -f standalone/pom.xml -Pfork-native verify \
 ```
 
 The source must have no modified or untracked files. CMake does not download,
-change, or clean the donor checkout. Public CI uses `ggml-org/llama.cpp` commit
-`889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b`. An independently pinned
-`hsoliwal/synexia-llmcpp` checkout remains supported; private source access is an
-explicit operator input.
+change, or clean the donor checkout. Public CI checks out the public
+`ggml-org/llama.cpp` at commit `889f2ec96deacbc2d8a9a67dbe181eaa43a2fb3b` and
+passes that commit as `chromellm.fork.commit`; anyone can build the same way. An
+independently pinned checkout of the private `hsoliwal/synexia-llmcpp` fork remains
+supported, but only for operators who have access to that repository.
 
 Output stays under `standalone/target/fork-native`. Optional source-build properties
 are `chromellm.fork.webgpu` (default `OFF`), `chromellm.fork.prefix`,
