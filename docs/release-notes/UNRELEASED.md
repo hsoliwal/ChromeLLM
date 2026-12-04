@@ -4,11 +4,13 @@
 > published from this repository. The owner has not chosen what is released,
 > the version numbers, the channel or a date (see "Open before release").
 >
-> - Checked against `main` at `eafcbaf3c4d3` (merge of #117, 2026-11-30).
-> - Itemises the pull requests merged into `main` from #104 to #117
+> - Checked against `main` at `6a1d301290f4` (merge of #119, 2026-11-30) on
+>   2026-12-04; no pull request was merged after #119. The previous check was
+>   at `eafcbaf3c4d3` (merge of #117, 2026-11-30).
+> - Itemises the pull requests merged into `main` from #104 to #120
 >   (2026-11-25 to 2026-11-30). Earlier history is summarised. #105 was closed
 >   without merging, and #107 was merged into a feature branch that #108 then
->   merged into `main`.
+>   merged into `main`. #118 changed only these notes.
 > - The POMs still say `0.1.0-SNAPSHOT` (`chromellm-standalone`) and
 >   `1.0.0-SNAPSHOT` (`chromellm-diffusion`). The only GitHub release is a model
 >   prerelease, `model-smollm2-135m-q4km-8030f045` (2026-10-31).
@@ -121,7 +123,66 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   release exists.
 - **Not on Maven Central.** #113 says so explicitly.
 
-## What changed recently (#111 to #117, 2026-11-29 to 2026-11-30)
+## What changed recently (#119 and #120, 2026-11-30)
+
+#120 was merged first (`bc4eef60c1f0`), then #119 (`6a1d301290f4`), which
+merged #120 into its branch before it was merged.
+
+### Fixes
+
+- **No leaked FFmpeg decoder when `JniFfmpegFrameSource` fails to construct
+  (#120).** If reading the width, height, frame rate or version fails after
+  the native decoder was opened, the constructor now closes the decoder and
+  rethrows the original exception; a failure during that cleanup is attached
+  as a suppressed exception. Before, the opened handle was never closed. The
+  order of the metadata calls is unchanged.
+
+### Performance
+
+- No change in this range claims a speed or memory improvement.
+
+### CI and build
+
+- **Windows native tests run in CI (#119).** The `native (windows-latest)`
+  leg of `java-native-diffusion.yml` used to build the DLLs without testing
+  them. It now runs the same native integration test command as the Linux leg,
+  with `build\Release` on `java.library.path` and on `PATH`.
+  `OpenCvVisionProcessorIntegrationTest` and
+  `JniFfmpegFrameSourceIntegrationTest` are left out, with a notice, when CMake
+  did not build their DLLs, which is the case on the current Windows runner.
+- **Actions moved to their Node 24 majors (#119)** in all three workflows:
+  `checkout` v7, `setup-java` v6 (with `cache-jdk: false` where `cache: maven`
+  is set, so the caches stay as before), `setup-python` v7, `cache` v6,
+  `upload-artifact` v7 and `download-artifact` v8. Token permissions are
+  unchanged.
+- **CMake test fixture (#120).** Under `BUILD_TESTING`, CMake builds a small
+  native fixture for `JniFfmpegConstructorTest`. It is not linked into or
+  installed with the production libraries.
+
+### Tests
+
+- **`JniFfmpegConstructorTest` (#120)** starts a fresh JVM with
+  `-Xcheck:jni` and drives the constructor's failure paths through the native
+  fixture. #120 reports 504 checks in 128 cases passing on Ubuntu and Windows
+  on its last head (run 46372254282).
+- On `main` after #119, the Windows native leg ran 74 tests with 0 failures
+  and 0 skipped, including `JniFfmpegConstructorTest` (run 46418110395). See
+  "Test status".
+
+### Known issues and holds
+
+- **macOS jobs did not complete on `main`.** In the `Standalone inference`
+  push run for the merge of #119 (run 46418110195), `java (macos-latest)` and
+  `Downloaded Maven CPU runtime (macos-aarch64)` were cancelled in each of four
+  attempts (2026-11-30 to 2026-12-03), so the run concluded as failed. Every
+  other job passed and `publish-runtime` was skipped.
+- **Windows media CI still skips OpenCV and FFmpeg.** The Windows runner has
+  neither development library, so their JNI bridges are not built or tested
+  there (#119).
+- #120's description says that physical GPU execution remains a separate
+  qualification (see "Known limitations").
+
+## Changes from #111 to #117 (2026-11-29 to 2026-11-30)
 
 ### Media library
 
@@ -307,6 +368,9 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
 - **GPU JNI errors (#112).** Oversized generate requests and native allocation
   failures now raise the exceptions listed above, where before they overflowed
   or let a native exception escape.
+- **FFmpeg frame source (#120).** When `JniFfmpegFrameSource`'s constructor
+  fails after opening the decoder, the decoder is now closed before the
+  original exception is rethrown.
 - **MCP receipts (#108).** A receipt that does not match the exact submitted
   prompt bytes is now an error.
 - **Agent (#106).** A tool plan proposed on the last allowed model call is
@@ -334,9 +398,10 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
   windows-x86_64 and macos-aarch64. CI builds no WebGPU classifier and nothing
   for Linux ARM64 or macOS x86-64, which the classifier table also lists.
 - **Media library CI coverage.**
-  - Native tests run on Linux only.
-  - Windows CI builds the native libraries but runs no tests, and it skips the
-    OpenCV and FFmpeg bridges.
+  - Native tests run on Linux and, since #119, on Windows.
+  - Windows CI skips the OpenCV and FFmpeg bridges, because the runner has
+    neither development library, so their two integration tests are left out
+    there (#119).
   - macOS is not part of that workflow.
 - **Gemini provider.**
   - It handles text only: no Search, tool execution or multimodal input.
@@ -351,6 +416,23 @@ diffusion CLI no longer calls Chrome. The root `pom.xml` also has an opt-in
 
 ## Test status at the time of writing
 
+- **On `main` at `6a1d301290f4` (merge of #119), checked 2026-12-04:**
+  - `java-native-diffusion-gpu-vision` passed all three jobs (run
+    46418110395). The Windows native leg ran 74 tests with 0 failures and 0
+    skipped.
+  - `Standalone inference` (run 46418110195, attempt 4) concluded as failed:
+    `java (macos-latest)` and `Downloaded Maven CPU runtime (macos-aarch64)`
+    were cancelled in all four attempts; the other 13 jobs passed and
+    `publish-runtime` was skipped.
+  - `java-native-diffusion-gpu-vision` also passed at the merges of #118
+    (run 46365846990) and #120 (run 46375191651).
+  - `Maven pinned Dawn WebGPU artifact` runs on pull requests only. On #119's
+    last head (run 46383519376) its Ubuntu job passed and its macOS job was
+    cancelled.
+- **The queued runs below have since completed:** `java-native-diffusion-gpu-vision`
+  at the merge of #117 (46358546641) and `Standalone inference` at the merges
+  of #115, #116 and #117 (46346825985, 46346849467 and 46358546715) all
+  passed. The rest of this section is as written on 2026-11-30.
 - **`java-native-diffusion-gpu-vision`** passed on `main` at the merges of
   #115 (run 46346826170) and #116 (run 46346849440, `a0460985c846`). Its run
   for the merge of #117 (46358546641) was queued when this was written; it
@@ -395,3 +477,7 @@ decision.
   root project depends on (`pom.xml:6-10`).
 - SPDX headers in the 286 files at `eafcbaf3c4d3`: 77 `MIT`, 1
   `MIT AND Apache-2.0`, 16 `Apache-2.0` and 192 with no header.
+- `main` at `6a1d301290f4` has 289 files. The three added since are these
+  notes (no header) and the two #120 test files,
+  `native/tests/ffmpeg_constructor_fixture.cpp` and
+  `JniFfmpegConstructorTest.java`, both with an SPDX `Apache-2.0` header.
