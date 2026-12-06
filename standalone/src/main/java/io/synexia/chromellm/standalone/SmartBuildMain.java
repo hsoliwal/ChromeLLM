@@ -6,7 +6,6 @@ package io.synexia.chromellm.standalone;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringReader;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -26,9 +25,8 @@ import java.util.Set;
 
 /** Explicit Maven smart-build recipe: inference candidate only; never edits source files. */
 public final class SmartBuildMain {
-    private static final int MAX_RECIPE_BYTES = 64 * 1024;
     private static final Set<String> KEYS = Set.of("promptFile", "backend", "llamaBin", "jniLib",
-            "model", "modelUrl", "modelSha256", "modelCacheDir", "contextTokens", "threads",
+            "model", "modelSettings", "modelUrl", "modelSha256", "modelCacheDir", "contextTokens", "threads",
             "gpuLayers", "computeBackend", "deviceBackend", "device", "maxTokens", "timeoutSeconds",
             "jniUrl", "jniSha256", "jniBytes", "jniCacheDir", "modelBytes", "offline",
             "modelFollowRedirects", "modelDownloadTimeoutSeconds", "modelMaxBytes",
@@ -73,27 +71,8 @@ public final class SmartBuildMain {
         Path outputRoot = validateOutputRoot(root, buildDirectory);
         Path target = NativeBuildArtifacts.buildDirectory(root, outputRoot.getParent());
         Path recipePath = confined(root, recipe, "recipe");
-        byte[] recipeBytes;
-        try (InputStream input = Files.newInputStream(recipePath)) {
-            recipeBytes = input.readNBytes(MAX_RECIPE_BYTES + 1);
-        }
-        if (recipeBytes.length == 0 || recipeBytes.length > MAX_RECIPE_BYTES) {
-            throw new IOException("smart-build recipe is empty or exceeds 64 KiB");
-        }
-        String encodedRecipe = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                .decode(java.nio.ByteBuffer.wrap(recipeBytes)).toString();
-        Properties config = new Properties() {
-            @Override public synchronized Object put(Object key, Object value) {
-                if (containsKey(key)) throw new IllegalArgumentException("duplicate smart-build recipe key: " + key);
-                return super.put(key, value);
-            }
-        };
-        config.load(new StringReader(encodedRecipe));
-        for (String key : config.stringPropertyNames()) {
-            if (!KEYS.contains(key)) throw new IllegalArgumentException("unknown smart-build recipe option: " + key);
-        }
+        byte[] recipeBytes = StandaloneMain.propertyBytes(recipePath, "smart-build recipe");
+        Properties config = StandaloneMain.properties(recipeBytes, "smart-build recipe", KEYS);
         Path promptFile = confined(root, Path.of(required(config, "promptFile")), "promptFile");
         String backend = required(config, "backend");
         if (!backend.equals("cli") && !backend.equals("jni")) {
@@ -108,16 +87,16 @@ public final class SmartBuildMain {
         byte[] promptBytes = StdioProtocol.encode(prompt, StdioProtocol.MAX_PROMPT_BYTES);
         byte[] inputHash = sha256(promptBytes);
         byte[] recipeHash = sha256(recipeBytes);
-        byte[] combined = new byte[inputHash.length + recipeHash.length];
-        System.arraycopy(inputHash, 0, combined, 0, inputHash.length);
-        System.arraycopy(recipeHash, 0, combined, inputHash.length, recipeHash.length);
-        String runKey = hex(sha256(combined));
+        MessageDigest runDigest = MessageDigest.getInstance("SHA-256");
+        runDigest.update(inputHash);
+        runDigest.update(recipeHash);
 
         Map<String, String> options = new HashMap<>();
         options.put("--backend", backend);
         for (Map.Entry<String, String> entry : Map.ofEntries(
                 Map.entry("llamaBin", "--llama-bin"), Map.entry("jniLib", "--jni-lib"),
-                Map.entry("model", "--model"), Map.entry("modelUrl", "--model-url"),
+                Map.entry("model", "--model"), Map.entry("modelSettings", "--model-settings"),
+                Map.entry("modelUrl", "--model-url"),
                 Map.entry("modelSha256", "--model-sha256"), Map.entry("modelCacheDir", "--model-cache-dir"),
                 Map.entry("contextTokens", "--context-tokens"), Map.entry("threads", "--threads"),
                 Map.entry("gpuLayers", "--gpu-layers"), Map.entry("computeBackend", "--compute-backend"),
@@ -133,10 +112,20 @@ public final class SmartBuildMain {
             if (value != null && !value.isBlank()) options.put(entry.getValue(), value);
         }
         // Recipe paths resolve against the standalone project, independent of Maven's launch directory.
-        for (String key : java.util.List.of("--llama-bin", "--jni-lib", "--model", "--model-cache-dir", "--jni-cache-dir")) {
+        for (String key : java.util.List.of("--llama-bin", "--jni-lib", "--model", "--model-settings", "--model-cache-dir", "--jni-cache-dir")) {
             String value = options.get(key);
             if (value != null) options.put(key, root.resolve(value).normalize().toString());
         }
+        Path settings = StandaloneMain.modelSettings(options, environment);
+        String settingsReceipt = "";
+        if (settings != null) {
+            StandaloneMain.applyModelSettings(options, settings);
+            // The recipe names a mutable external settings file. Bind its model identity to the result.
+            settingsReceipt = "model.sha256=" + options.get("--model-sha256") + "\nmodel.bytes="
+                    + options.get("--model-bytes") + "\n";
+            runDigest.update(settingsReceipt.getBytes(StandardCharsets.UTF_8));
+        }
+        String runKey = hex(runDigest.digest());
         Path managedModelCache = null;
         if (options.containsKey("--model-url") || options.containsKey("--model-sha256")) {
             Path cache = options.containsKey("--model-cache-dir")
@@ -199,7 +188,7 @@ public final class SmartBuildMain {
         String receipt = "recipe.sha256=" + hex(recipeHash) + "\n"
                 + "prompt.sha256=" + hex(inputHash) + "\n"
                 + "candidate.sha256=" + hex(sha256(candidate)) + "\n"
-                + "backend=" + provider + "\n";
+                + "backend=" + provider + "\n" + settingsReceipt;
         if (context != null) {
             receipt += "context.sha256=" + hex(sha256(context.json().getBytes(StandardCharsets.UTF_8))) + "\n"
                     + "buildInvocationId=" + context.invocationId() + "\n"

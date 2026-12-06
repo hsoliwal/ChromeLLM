@@ -125,6 +125,7 @@ public final class SmartBuildContractTestMain {
             rejectIo(() -> SmartBuildMain.run(Path.of("recipe.properties"), root, target, Map.of(), provider, true));
             check(requests.get() == beforeInvalidTarget, "offline cache miss opened provider");
             offlineCacheHit(root, target);
+            configuredModel(root, target);
             canonicalWorkspaceAliases(root);
             onlineCacheAdmission(root, target);
             windowsCachePathCaseAlias(root, target);
@@ -168,6 +169,101 @@ public final class SmartBuildContractTestMain {
                 "model=" + propertyPath(model), "maxTokens=8", "timeoutSeconds=10") + "\n");
         SmartBuildMain.main(new String[] {"main.properties", root.toString(), target.toString()});
         check(Files.readAllLines(count).size() == 1, "one main invocation must run inference exactly once");
+    }
+
+    private static void configuredModel(Path root, Path target) throws Exception {
+        Path directory = Files.createDirectory(root.resolve("model-settings"));
+        Path settings = directory.resolve("model.properties");
+        Path recipe = root.resolve("configured.properties");
+        String body = "operator model fixture";
+        String digest = hash(body);
+        String descriptor = "modelUrl=https://example.invalid/weights.bin\nmodelSha256=" + digest
+                + "\nmodelBytes=" + body.length() + "\nmodelCacheDir=cache\n";
+        Files.writeString(settings, descriptor);
+        Files.writeString(recipe, "promptFile=prompt.txt\nbackend=cli\nllamaBin=bin/llama-cli\nmodelSettings=model-settings/model.properties\n");
+        Map<String, String> environment = Map.of("CHROMELLM_MODEL_SETTINGS", settings.toString());
+        Path cache = directory.resolve("cache");
+        Path model = cache.resolve(digest + ".gguf");
+        AtomicInteger downloads = new AtomicInteger();
+        SmartBuildMain.ProviderFactory fixture = (options, ignored) -> {
+            if (options.containsKey("--model")) {
+                check(model.toString().equals(options.get("--model")), "offline provider received wrong model");
+                return fixtureBackend();
+            }
+            long expected = Long.parseLong(options.get("--model-bytes"));
+            check(expected == body.length() && options.get("--model-cache-dir").equals(cache.toString()),
+                    "model settings lost byte length or cache relative to settings");
+            ModelArtifactCache artifact = new ModelArtifactCache(options.get("--model-url"), options.get("--model-sha256"),
+                    cache, uri -> {
+                        check(uri.toString().equals("https://example.invalid/weights.bin"), "model URL changed");
+                        downloads.incrementAndGet();
+                        return new java.io.ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
+                    }, expected, expected, ".gguf");
+            return new LazyModelBackend("llama.cpp-cli", artifact, path -> {
+                check(path.equals(model) && Files.readString(path).equals(body), "wrong verified model opened");
+                return fixtureBackend();
+            });
+        };
+        try (ModelBackend dormant = StandaloneMain.backend(Map.of("--backend", "jni"), environment)) {
+            check(dormant instanceof LazyModelBackend && !Files.exists(cache), "backend configuration acquired eagerly");
+        }
+        rejectIo(() -> SmartBuildMain.run(recipe, root, target, Map.of(), fixture, true));
+        check(!Files.exists(cache), "offline miss created a cache");
+        Path acquired = SmartBuildMain.run(recipe, root, target, Map.of(), fixture);
+        Path warm = SmartBuildMain.run(recipe, root, target, Map.of(), fixture);
+        Path offline = SmartBuildMain.run(recipe, root, target, Map.of(), fixture, true);
+        check(downloads.get() == 1 && acquired.equals(warm) && warm.equals(offline),
+                "configured model was downloaded again or changed on replay");
+        String receiptName = acquired.getFileName().toString().replace("candidate-", "receipt-").replace(".txt", ".properties");
+        check(Files.readString(acquired.resolveSibling(receiptName)).contains("model.sha256=" + digest + "\n"),
+                "receipt does not identify the configured model");
+        String other = "another model fixture";
+        String otherDigest = hash(other);
+        Files.writeString(cache.resolve(otherDigest + ".gguf"), other);
+        Files.writeString(settings, descriptor.replace(digest, otherDigest).replace("modelBytes=" + body.length(),
+                "modelBytes=" + other.length()));
+        Path newResult = SmartBuildMain.run(recipe, root, target, Map.of(), (options, ignored) -> {
+            check(options.get("--model").endsWith(otherDigest + ".gguf"), "changed model identity was ignored");
+            return fixtureBackend();
+        }, true);
+        check(!newResult.equals(acquired), "replacing model pins collided with a previous result");
+
+        Files.writeString(settings, descriptor);
+        Files.writeString(model, "corrupt model");
+        rejectIo(() -> SmartBuildMain.run(recipe, root, target, Map.of(), fixture, true));
+        check(Files.readString(model).equals("corrupt model") && downloads.get() == 1,
+                "corrupt cached model was replaced or downloaded offline");
+        Files.writeString(recipe, "promptFile=prompt.txt\nbackend=cli\nllamaBin=bin/llama-cli\n");
+        Files.writeString(model, body);
+        SmartBuildMain.run(recipe, root, target, environment, fixture, true);
+
+        Map<String, String> explicit = Map.of("--backend", "jni", "--model-settings", settings.toString());
+        rejectIllegal(() -> StandaloneMain.backend(Map.of("--backend", "gemini", "--model-settings", settings.toString()),
+                Map.of()));
+        rejectIllegal(() -> StandaloneMain.backend(Map.of("--model-settings", settings.toString(), "--model", "direct.gguf"),
+                Map.of()));
+        check(StandaloneMain.modelSettings(Map.of("--model", "direct.gguf"), environment) == null,
+                "environment replaced explicit local file");
+        check(StandaloneMain.modelSettings(Map.of("--backend", "gemini"), environment) == null,
+                "hosted provider read native model settings");
+        rejectIo(() -> StandaloneMain.backend(Map.of("--backend", "jni", "--model-settings",
+                directory.resolve("missing.properties").toString()), Map.of()));
+        for (String invalid : java.util.List.of(descriptor.replace("modelBytes=" + body.length() + "\n", ""),
+                descriptor + "modelBytes=20\n", descriptor + "unexpected=extra\n")) {
+            Files.writeString(settings, invalid);
+            rejectIllegal(() -> StandaloneMain.backend(explicit, Map.of()));
+        }
+
+        // The real artifact factory must retain the full long. One byte below the pin fails there.
+        long large = (1L << 32) + 17;
+        Files.writeString(settings, descriptor.replace("modelBytes=" + body.length(), "modelBytes=" + large));
+        var bounded = new java.util.HashMap<>(explicit);
+        bounded.put("--model-max-bytes", Long.toString(large));
+        try (ModelBackend admitted = StandaloneMain.backend(bounded, Map.of())) {
+            check(admitted instanceof LazyModelBackend, "4 GiB+ model could not reach normal acquisition");
+        }
+        bounded.put("--model-max-bytes", Long.toString(large - 1));
+        rejectIllegal(() -> StandaloneMain.backend(bounded, Map.of()));
     }
 
     private static void offlineCacheHit(Path root, Path target) throws Exception {
