@@ -4,6 +4,8 @@
 package io.synexia.chromellm.standalone;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
@@ -16,10 +18,13 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 
 /** Explicit provider selection for local or hosted inference and bounded stdio sessions. */
 public final class StandaloneMain {
+    private static final int MAX_PROPERTIES_BYTES = 64 * 1024;
+
     private StandaloneMain() { }
 
     /** Open an existing provider for embedding; request/session options belong to its caller. */
@@ -207,6 +212,11 @@ public final class StandaloneMain {
 
     static ModelBackend backend(Map<String, String> options, Map<String, String> environment) throws Exception {
         String provider = options.getOrDefault("--backend", "cli");
+        Path settings = modelSettings(options, environment);
+        if (settings != null) {
+            options = new HashMap<>(options);
+            applyModelSettings(options, settings);
+        }
         if (ModelBackendProviders.BUILT_IN_BACKENDS.contains(provider)) {
             // A separately installed provider's options never reach a built-in backend.
             for (String option : options.keySet()) {
@@ -278,6 +288,75 @@ public final class StandaloneMain {
             }
             default -> throw new IllegalArgumentException("unknown backend (expected cli, jni or gemini)");
         };
+    }
+
+    /** Explicit selections win over operator defaults. Hosted providers never read local settings. */
+    static Path modelSettings(Map<String, String> options, Map<String, String> environment) {
+        boolean explicit = options.containsKey("--model-settings");
+        String provider = options.getOrDefault("--backend", "cli");
+        if (!provider.equals("cli") && !provider.equals("jni")) {
+            if (explicit) throw new IllegalArgumentException("model settings require a local cli or jni backend");
+            return null;
+        }
+        String[] identity = {"--model", "--tier", "--fast-model", "--reasoning-model", "--frontier-model",
+                "--model-url", "--model-sha256", "--model-bytes"};
+        if (explicit) {
+            rejectOptions(options, identity);
+            return Path.of(required(options, "--model-settings"));
+        }
+        String configured = environment.get("CHROMELLM_MODEL_SETTINGS");
+        if (configured == null || configured.isBlank() || containsAny(options, identity)) return null;
+        Path file = Path.of(configured);
+        if (!file.isAbsolute()) throw new IllegalArgumentException("CHROMELLM_MODEL_SETTINGS must be an absolute path");
+        return file;
+    }
+
+    static byte[] propertyBytes(Path file, String label) throws IOException {
+        if (!Files.isRegularFile(file)) throw new IOException(label + " must name a regular file");
+        byte[] bytes;
+        try (InputStream input = Files.newInputStream(file)) {
+            bytes = input.readNBytes(MAX_PROPERTIES_BYTES + 1);
+        }
+        if (bytes.length == 0 || bytes.length > MAX_PROPERTIES_BYTES) {
+            throw new IOException(label + " is empty or exceeds 64 KiB");
+        }
+        return bytes;
+    }
+
+    static Properties properties(byte[] bytes, String label, Set<String> keys) throws IOException {
+        String content = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString();
+        Properties config = new Properties() {
+            @Override public synchronized Object put(Object key, Object value) {
+                if (containsKey(key)) throw new IllegalArgumentException("duplicate " + label + " key: " + key);
+                return super.put(key, value);
+            }
+        };
+        config.load(new StringReader(content));
+        for (String key : config.stringPropertyNames()) {
+            if (!keys.contains(key)) throw new IllegalArgumentException("unknown " + label + " option: " + key);
+        }
+        return config;
+    }
+
+    static void applyModelSettings(Map<String, String> options, Path file) throws IOException {
+        // Use the same UTF-8 properties and identity fields as existing Maven smart-build recipes.
+        Properties settings = properties(propertyBytes(file, "model settings"), "model settings",
+                Set.of("modelUrl", "modelSha256", "modelBytes", "modelCacheDir"));
+        for (var field : Map.of("modelUrl", "--model-url", "modelSha256", "--model-sha256",
+                "modelBytes", "--model-bytes").entrySet()) {
+            String value = settings.getProperty(field.getKey());
+            if (value == null || value.isBlank()) throw new IllegalArgumentException("model settings require " + field.getKey());
+            options.put(field.getValue(), value);
+        }
+        if (!options.containsKey("--model-cache-dir") && settings.containsKey("modelCacheDir")) {
+            String cache = settings.getProperty("modelCacheDir");
+            if (cache.isBlank()) throw new IllegalArgumentException("modelCacheDir must name a cache directory");
+            options.put("--model-cache-dir", file.toAbsolutePath().resolveSibling(cache).normalize().toString());
+        }
+        options.remove("--model-settings");
     }
 
     private static Path jniLibrary(Map<String, String> options) throws IOException {
@@ -490,7 +569,7 @@ public final class StandaloneMain {
             "--threads", "--gpu-layers", "--model", "--prompt-file", "--max-tokens",
             "--timeout-seconds", "--stdio", "--list-devices", "--device-backend", "--device",
             "--compute-backend", "--thinking-level", "--api-key-env", "--tier", "--fast-model",
-            "--reasoning-model", "--frontier-model", "--model-url", "--model-sha256",
+            "--reasoning-model", "--frontier-model", "--model-settings", "--model-url", "--model-sha256",
             "--model-cache-dir", "--mcp-stdio", "--agent", "--agent-endpoint", "--agent-token-env",
             "--agent-max-steps", "--agent-max-context-bytes", "--agent-max-tool-result-bytes",
             "--workspace", "--agent-max-calls",
