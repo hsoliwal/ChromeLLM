@@ -104,6 +104,18 @@
             </configuration>
           </execution>
           <execution>
+            <!-- The default runtime registers no provider and still refuses Chrome-model backends. -->
+            <id>default-runtime-browser-free-contract-tests</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>java</goal>
+            </goals>
+            <configuration>
+              <mainClass>io.synexia.chromellm.standalone.DefaultRuntimeBrowserFreeContractTestMain</mainClass>
+              <classpathScope>test</classpathScope>
+            </configuration>
+          </execution>
+          <execution>
             <id>fork-smart-build-contract-tests</id>
             <phase>verify</phase>
             <goals>

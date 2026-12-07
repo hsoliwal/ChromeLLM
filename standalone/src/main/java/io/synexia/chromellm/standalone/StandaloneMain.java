@@ -217,6 +217,18 @@ public final class StandaloneMain {
             options = new HashMap<>(options);
             applyModelSettings(options, settings);
         }
+        if (ModelBackendProviders.BUILT_IN_BACKENDS.contains(provider)) {
+            // A separately installed provider's options never reach a built-in backend.
+            for (String option : options.keySet()) {
+                if (!OPTIONS.contains(option) && ModelBackendProviders.declares(option)) {
+                    rejectOptions(options, option);
+                }
+            }
+        } else {
+            // None is registered by this module: an unregistered name keeps the existing refusal below.
+            ModelBackendProvider installed = ModelBackendProviders.named(provider);
+            if (installed != null) return provided(installed, options, environment);
+        }
         boolean offline = flag(options, "--offline");
         if (!"jni".equals(provider)) {
             rejectOptions(options, "--jni-url", "--jni-sha256", "--jni-bytes", "--jni-cache-dir");
@@ -535,22 +547,44 @@ public final class StandaloneMain {
         return result.toString();
     }
 
+    /**
+     * Opens a separately installed provider with only the options it declared. Session options stay
+     * with the caller; any other option, including a built-in backend's, is refused.
+     */
+    private static ModelBackend provided(ModelBackendProvider provider, Map<String, String> options,
+                                         Map<String, String> environment) throws Exception {
+        Set<String> declared = Set.copyOf(provider.options());
+        Map<String, String> own = new HashMap<>();
+        for (Map.Entry<String, String> option : options.entrySet()) {
+            if (ModelBackendProviders.SESSION_OPTIONS.contains(option.getKey())) continue;
+            if (!declared.contains(option.getKey())) rejectOptions(options, option.getKey());
+            own.put(option.getKey(), option.getValue());
+        }
+        ModelBackend opened = provider.open(Map.copyOf(own), Map.copyOf(environment));
+        if (opened == null) throw new IllegalStateException("model backend provider returned no backend");
+        return opened;
+    }
+
+    private static final Set<String> OPTIONS = Set.of("--llama-bin", "--backend", "--jni-lib", "--context-tokens",
+            "--threads", "--gpu-layers", "--model", "--prompt-file", "--max-tokens",
+            "--timeout-seconds", "--stdio", "--list-devices", "--device-backend", "--device",
+            "--compute-backend", "--thinking-level", "--api-key-env", "--tier", "--fast-model",
+            "--reasoning-model", "--frontier-model", "--model-settings", "--model-url", "--model-sha256",
+            "--model-cache-dir", "--mcp-stdio", "--agent", "--agent-endpoint", "--agent-token-env",
+            "--agent-max-steps", "--agent-max-context-bytes", "--agent-max-tool-result-bytes",
+            "--workspace", "--agent-max-calls",
+            "--jni-url", "--jni-sha256", "--jni-bytes", "--jni-cache-dir", "--model-bytes", "--offline",
+            "--model-follow-redirects", "--model-download-timeout-seconds", "--model-max-bytes");
+
     static Map<String, String> parse(String[] args) {
         if ((args.length & 1) != 0) throw new IllegalArgumentException("options require values");
-        Set<String> allowed = Set.of("--llama-bin", "--backend", "--jni-lib", "--context-tokens",
-                "--threads", "--gpu-layers", "--model", "--prompt-file", "--max-tokens",
-                "--timeout-seconds", "--stdio", "--list-devices", "--device-backend", "--device",
-                "--compute-backend", "--thinking-level", "--api-key-env", "--tier", "--fast-model",
-                "--reasoning-model", "--frontier-model", "--model-settings", "--model-url", "--model-sha256",
-                "--model-cache-dir", "--mcp-stdio", "--agent", "--agent-endpoint", "--agent-token-env",
-                "--agent-max-steps", "--agent-max-context-bytes", "--agent-max-tool-result-bytes",
-                "--workspace", "--agent-max-calls",
-                "--jni-url", "--jni-sha256", "--jni-bytes", "--jni-cache-dir", "--model-bytes", "--offline",
-                "--model-follow-redirects", "--model-download-timeout-seconds", "--model-max-bytes");
         Map<String, String> options = new HashMap<>();
         for (int i = 0; i < args.length; i += 2) {
             String option = args[i];
-            if (!allowed.contains(option)) throw new IllegalArgumentException("unknown option " + option);
+            // Only a separately installed provider can add options; this module installs none.
+            if (!OPTIONS.contains(option) && !ModelBackendProviders.declares(option)) {
+                throw new IllegalArgumentException("unknown option " + option);
+            }
             if (options.putIfAbsent(option, args[i + 1]) != null) {
                 throw new IllegalArgumentException("duplicate option " + option);
             }
