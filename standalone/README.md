@@ -39,6 +39,43 @@ boundary. This does **not** extract Chrome-managed Gemini Nano weights.
 
 
 
+## A model for local first use
+
+Save the acquisition settings once in a UTF-8 Java properties file. Use the
+HTTPS binary URL, the complete SHA-256, and the **exact byte count** for your
+GGUF model. A release asset named `weights.bin` works when its contents are
+a GGUF supported by your llama.cpp backend. To obtain the pins for a local
+copy, run `sha256sum weights.bin` and `wc -c < weights.bin`.
+
+```properties
+modelUrl=https://models.example.org/releases/weights.bin
+modelSha256=REPLACE_WITH_THE_FULL_64_HEX_SHA256
+modelBytes=REPLACE_WITH_THE_EXACT_BYTE_COUNT
+modelCacheDir=cache
+```
+
+A relative `modelCacheDir` is resolved from the settings file. A
+`--model-cache-dir` argument or the smart recipe's `modelCacheDir` overrides
+it. Maven uses `target/model-cache` if neither file selects a cache. For a
+standalone run, select a cache in the file or on the command line.
+
+```sh
+export CHROMELLM_MODEL_SETTINGS=/absolute/path/to/model.properties
+java -cp standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
+  io.synexia.chromellm.standalone.StandaloneMain \
+  --backend cli --llama-bin /path/to/llama-completion --prompt-file prompt.txt
+```
+
+You can also pass `--model-settings /path/to/model.properties` or set
+`modelSettings=/path/to/model.properties` in a Maven smart recipe. Explicit
+`--model`, tier and URL selections take precedence over the environment.
+On the first inference the runtime downloads, verifies and caches the model.
+Later runs rehash that cache. Use `--offline true` or Maven `-o` to require
+a verified local copy. A missing or damaged cache fails before inference.
+The downloader accepts models up to 64 GiB and allows one hour for acquisition,
+separately from inference. The local CLI and JNI backends require compatible
+GGUF weights. Chrome manages Gemini Nano downloads through its browser APIs.
+
 ## Maven downloads and tests a real model
 
 The explicit `real-model-test` profile resolves ChromeLLM's published `weights.bin`,
