@@ -1,6 +1,6 @@
 # Dawn native exact-source CI qualification
 
-Status: REVIEW / NOT_YET_RUN. This file defines the CI acceptance boundary before workflow code is introduced.
+Status: REVIEW / CONFIGURE_FAIL (run 48760586645 on 2026-12-11; 52e9f000). This file defines the CI acceptance boundary before workflow code is introduced.
 
 Source: hsoliwal/dawn commit d5e80c0fc0cdf3f9df9268336b4de565a262f426.
 Required source tree: 07edc5eef7da0c5fa6155275590734c2b2a8dfac.
@@ -21,3 +21,13 @@ The Dawn repository has no observed GitHub Actions runs on its current commit; m
 A passed run qualifies only one Linux Null-backend configuration; it is not proof of Vulkan/physical GPU, Windows D3D12, Metal, Android JNI, compatibility with a future ChromeLLM pin, performance, rights, or a distributable release. The remaining upstream holds and independent hardware gates are still separate work.
 
 The source-pinned workflow is .github/workflows/dawn-native-qualification.yml. No merge, default-branch edit, or existing native build interface change is authorized by this CI proposal. See Dawn PR #41 and docs/ADR-0001-BROWSER-INDEPENDENCE.md for the existing native/browser boundary.
+
+## Executed CI observations and correction (2026-12-11)
+
+- Exact source commit and tree verification: PASS (job 149899157092).
+- Retired browser-path and browser-only queue API refusal: PASS.
+- Python AST check: PASS.
+- CMake configuration: FAIL during generate. `dawncpp_module` CXX_MODULES scanning was unsupported by the selected Ubuntu 24.04 GCC runner; two native test targets also required `dawn::dawn_glfw` while `DAWN_USE_GLFW=OFF`.
+- Compilation: SKIPPED. Native tests: SKIPPED. Consumer runtime: SKIPPED. No successful build proof exists for this revision.
+- Workflow-only correction candidate: explicitly opt out of the optional compiler-dependent Dawn C++ module build via `DAWN_SUPPORTS_CXX_MODULES=OFF`, and enable the existing GLFW test infrastructure (`DAWN_USE_GLFW=ON`) without enabling Dawn X11/Wayland integration. The native library, APIs and source pin remain unchanged.
+- The follow-up run must independently verify both changes; no inferred build/test PASS is allowed.
