@@ -2,7 +2,7 @@
 
 The module has no third-party Java runtime dependency. It uses the JDK modules `java.base` and `java.net.http`. Select the local llama.cpp CLI/JNI or hosted Gemini API provider explicitly. The module has no browser code; Dawn is an optional native compute dependency for local WebGPU inference.
 
-The module declares `uses io.synexia.chromellm.standalone.ModelBackendProvider` and registers no provider. A separately packaged provider, on the module path beside this module, can add a `--backend` name and its own options. It cannot replace `cli`, `jni` or `gemini` or receive session options, and a built-in backend refuses its options. The only such provider is the opt-in, experimental [standalone-chrome-experimental](../standalone-chrome-experimental/README.md) module, which the default build never builds.
+The module declares `uses io.synexia.chromellm.standalone.ModelBackendProvider` and registers no provider. A separately packaged browser-independent provider, on the module path beside this module, can add a `--backend` name and its own options. It cannot replace `cli`, `jni` or `gemini` or receive session options, and a built-in backend refuses its options. ChromeML and Chrome-served bridge providers are retired; ChromeLLM ships neither.
 
 For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this

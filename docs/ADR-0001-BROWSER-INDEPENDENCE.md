@@ -1,9 +1,9 @@
 # ADR-0001: Browser-free ChromeLLM is an independent Java/JNI product
 
-- Decision date: 2026-10-30; **reconciled with the implemented removals on 2026-11-18**
+- Decision date: 2026-10-30; **reconciled with the implemented removals on 2026-11-18 and reaffirmed on 2026-12-11**
 - Status: **Accepted — browser runtime and adapters removed**
 - Scope: `hsoliwal/ChromeLLM`, native Dawn fork dependency, and qualified downstream receivers
-- Historical note: The initial ADR considered optional Chrome Prompt/ChromeML adapters and future JNI. Those alternatives are **retired**; source history and donor attribution remain in Git history.
+- Historical note: The initial ADR considered optional Chrome Prompt/ChromeML adapters and future JNI. Those alternatives are **retired**. The opt-in experiment restored in PR #125 on 2026-12-06 is withdrawn by the 2026-12-11 owner direction; source history and donor attribution remain in Git history.
 
 ## Decision
 
@@ -14,7 +14,7 @@ The permitted standalone providers are explicitly selected:
 2. `--backend jni` — in-process llama.cpp JNI with a licensed GGUF, optionally accelerated through **native Dawn/WebGPU**;
 3. `--backend gemini` — an explicitly requested, authenticated hosted API call over Java HTTP.
 
-There is no `--backend chrome` or `--backend bridge` fallback. MCP **stdio** remains supported for local process interoperability, and is distinct from removed browser WebMCP. The media/diffusion Java and JNI project is an independent build boundary.
+The product supplies no `--backend chrome`, `--backend chrome-ml` or `--backend bridge` provider or fallback. The browser-neutral `ModelBackendProvider` service remains available for independently supplied non-browser providers. MCP **stdio** remains supported for local process interoperability, and is distinct from removed browser WebMCP. The media/diffusion Java and JNI project is an independent build boundary.
 
 ## Runtime dependency flow
 
