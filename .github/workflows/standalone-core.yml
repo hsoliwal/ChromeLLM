@@ -18,9 +18,9 @@ on:
         required: true
         default: false
   push:
-    paths: ['standalone/**', 'standalone-chrome-experimental/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-chrome-experimental/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml', 'src/**', 'scripts/**', 'CMakeLists.txt', '.github/**', 'docs/**', 'README.md', 'THIRD_PARTY.md']
   pull_request:
-    paths: ['standalone/**', 'standalone-chrome-experimental/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-chrome-experimental/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml', 'src/**', 'scripts/**', 'CMakeLists.txt', '.github/**', 'docs/**', 'README.md', 'THIRD_PARTY.md']
 permissions:
   contents: read
 
