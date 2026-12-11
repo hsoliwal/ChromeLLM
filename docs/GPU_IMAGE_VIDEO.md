@@ -1,6 +1,6 @@
 # GPU Image and Video Runtime
 
-ChromeLLM includes a local pixel-processing runtime in addition to the existing ChromeML and diffusion layers.
+ChromeLLM includes a local pixel-processing runtime in addition to standalone inference and diffusion.
 
 ## Why this exists
 

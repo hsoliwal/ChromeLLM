@@ -44,6 +44,7 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
                 System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
         try {
             for (String name : List.of("chrome", "bridge", "chrome-ml", "chrome-bridge", "chromeml")) {
+                refusesAdmission(List.of(provider(name, Set.of())));
                 try {
                     StandaloneMain.backend(Map.of("--backend", name, "--model", model.toString(),
                             "--llama-bin", java.toString()), Map.of()).close();
@@ -62,9 +63,13 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
                     "--chrome-ml-library", "--chrome-ml-library-sha256", "--chrome-ml-runner",
                     "--chrome-ml-runner-sha256", "--chrome-ml-compute", "--dawn-library", "--dawn-library-sha256",
                     "--bridge-url", "--bridge-token-file", "--chrome-bin", "--chrome-profile")) {
+                // Native Dawn is independent of the retired browser providers.
+                if (!option.startsWith("--dawn-")) {
+                    refusesAdmission(List.of(provider("example", Set.of(option))));
+                }
                 try {
                     StandaloneMain.parse(new String[] {option, "x"});
-                    throw new AssertionError("experimental option accepted: " + option);
+                    throw new AssertionError("retired option accepted: " + option);
                 } catch (IllegalArgumentException refused) {
                     check(refused.getMessage().equals("unknown option " + option), option + " is unknown");
                 }
@@ -123,7 +128,7 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
         }
         refusesAdmission(List.of(provider("example", null)));
         List<ModelBackendProvider> admitted = ModelBackendProviders.admit(List.of(
-                provider("example", Set.of("--example-path", "--model"))));
+                provider("example", Set.of("--example-path", "--model", "--dawn-library", "--dawn-library-sha256"))));
         check(admitted.size() == 1, "a well-formed provider is admitted");
     }
 

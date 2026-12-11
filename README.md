@@ -1,11 +1,10 @@
 # ChromeLLM — standalone Java/JNI inference
 
-ChromeLLM provides an independent Java 21 model runtime with explicit local CLI/JNI and hosted Gemini providers. It has no browser code: the installed-Chrome provider, the WebMCP browser adapter and the chat bridge to a Chrome-served model were removed on 2026-11-17. Historical fork attribution remains in LICENSE, NOTICE, THIRD_PARTY.md and Git history.
+ChromeLLM runs Java 21 inference through a local llama.cpp CLI or JNI library, or through the hosted Gemini API. It ships no browser provider, ChromeML runner or chat bridge. See [third-party attribution](THIRD_PARTY.md) for the removal history.
 
 - [standalone/](standalone/README.md) is a separately built JDK-only Java 21 module using `java.base` and `java.net.http`. Select local llama.cpp through CLI/JNI, **Gemini 4 Hydrogen through the Gemini API**. Native inference can explicitly select the existing **Dawn/WebGPU provider in llama.cpp**.
 - `src/main/java/io/synexia/chromellm/` owns separate diffusion/GPU/vision/video/media functionality; the diffusion CLI no longer calls Chrome.
 - `native/` and the root CMake build contain media JNI adapters; `standalone/native/` contains the independent llama.cpp JNI library with a test-only synthetic backend.
-- [standalone-chrome-experimental/](standalone-chrome-experimental/README.md) is an **opt-in, experimental** module that no default build, test or CI job builds. It needs `-Pchrome-experimental`. With its own JAR on the module path, `--backend chrome-ml` runs Chrome's own on-device model in place on Windows through Chrome's ML library, after SHA-256 verification. It also restores the `--backend bridge` client. ChromeLLM ships no Chrome binary or model, and that use is subject to Chrome's terms.
 
 Run `mvn -f standalone/pom.xml verify` with JDK 21 and Maven to compile the module and run its local-process, loopback HTTP, protocol and provider-selection contract tests. These tests require no API key or downloaded model.
 
@@ -44,7 +43,7 @@ java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
 
 Provider selection is explicit. Local inference never switches to a remote API, and a missing WebGPU provider is an error when WebGPU was requested. The Hydrogen adapter uses Google's hosted model; Dawn accelerates independently supplied local models. See the [standalone README](standalone/README.md) for builds, options, limits and verification commands.
 
-A passing synthetic JNI test proves binding/lifecycle behavior only, not trained model correctness, GPU acceleration, or OS qualification. Older ChromeML documentation is historical. Transform recipes and fixed-point source qualification are owned by hsoliwal/com.synexia; downstream M3jdk21 imports only separately qualified implementation outputs. The optional Chrome adapter's Apache-2.0 attribution is in [standalone/NOTICE.md](standalone/NOTICE.md).
+A passing synthetic JNI test proves binding/lifecycle behavior only, not trained model correctness, GPU acceleration, or OS qualification. Older ChromeML documentation is historical. Transform recipes and fixed-point source qualification are owned by hsoliwal/com.synexia; downstream M3jdk21 imports only separately qualified implementation outputs. The retired Chrome adapter's Apache-2.0 attribution is in [standalone/NOTICE.md](standalone/NOTICE.md).
 
 ## Maven smart build and real model verification
 
