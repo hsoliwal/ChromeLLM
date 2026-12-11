@@ -56,7 +56,7 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
                     StandaloneMain.openBackend("--backend", name).close();
                     throw new AssertionError(name + " opened through the public entry point");
                 } catch (IllegalArgumentException refused) {
-                    check(true, name + " is refused by openBackend");
+                    check(UNKNOWN_BACKEND.equals(refused.getMessage()), name + " fails before local model lookup");
                 }
             }
             for (String option : List.of("--chrome-model-dir", "--chrome-model-manifest", "--chrome-weights-sha256",

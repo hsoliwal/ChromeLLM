@@ -14,7 +14,7 @@ final class ModelBackendProviders {
     /** The backends this module implements; no provider may claim one of these names. */
     static final Set<String> BUILT_IN_BACKENDS = Set.of("cli", "jni", "gemini");
     /** A stale provider JAR must not restore a retired browser backend. */
-    private static final Set<String> RETIRED_BACKENDS =
+    static final Set<String> RETIRED_BACKENDS =
             Set.of("chrome", "chrome-ml", "chromeml", "chrome-bridge", "bridge");
     /** Options that belong to the caller's session rather than to any backend. */
     static final Set<String> SESSION_OPTIONS = Set.of("--backend", "--prompt-file", "--max-tokens",

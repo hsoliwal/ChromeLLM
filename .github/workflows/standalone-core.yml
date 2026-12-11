@@ -18,9 +18,9 @@ on:
         required: true
         default: false
   push:
-    paths: ['standalone/**', 'standalone-*/**', 'src/main/**', 'native/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
   pull_request:
-    paths: ['standalone/**', 'standalone-*/**', 'src/main/**', 'native/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-*/**', 'src/main/**', 'native/**', 'pom.xml', 'runtime/**', 'reference/**', 'webmcp/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
 permissions:
   contents: read
 
