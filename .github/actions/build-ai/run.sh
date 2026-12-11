@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# The Java provider owns model acquisition, inference, and browser/native cleanup.
+# The Java provider owns model acquisition, inference, and native cleanup.
 set -Eeuo pipefail
 umask 077
 
