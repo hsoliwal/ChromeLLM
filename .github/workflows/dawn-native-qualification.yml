@@ -17,9 +17,9 @@ jobs:
     env:
       SOURCE_COMMIT: d5e80c0fc0cdf3f9df9268336b4de565a262f426
       SOURCE_TREE: 07edc5eef7da0c5fa6155275590734c2b2a8dfac
-      PROOF_DIR: ${{ runner.temp }}/dawn-proof
-      BUILD_DIR: ${{ runner.temp }}/dawn-build
-      INSTALL_DIR: ${{ runner.temp }}/dawn-install
+      PROOF_DIR: ${{ github.workspace }}/dawn-proof
+      BUILD_DIR: ${{ github.workspace }}/dawn-build
+      INSTALL_DIR: ${{ github.workspace }}/dawn-install
     steps:
       - name: Checkout pinned Dawn fork source
         uses: actions/checkout@v7
@@ -167,6 +167,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dawn-linux-native-proof
-          path: ${{ runner.temp }}/dawn-proof/
+          path: ${{ github.workspace }}/dawn-proof/
           if-no-files-found: warn
           retention-days: 30
