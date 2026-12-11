@@ -1,0 +1,23 @@
+# Dawn native exact-source CI qualification
+
+Status: REVIEW / NOT_YET_RUN. This file defines the CI acceptance boundary before workflow code is introduced.
+
+Source: hsoliwal/dawn commit d5e80c0fc0cdf3f9df9268336b4de565a262f426.
+Required source tree: 07edc5eef7da0c5fa6155275590734c2b2a8dfac.
+
+## Execution location and locked contracts
+
+The Dawn repository has no observed GitHub Actions runs on its current commit; merged Dawn PR #41 reports HTTP 422 on attempted Actions dispatch. This proposal uses the functioning ChromeLLM GitHub Actions runners as an independent build executor. It does not change Dawn source, either main branch, ChromeLLM's existing Dawn dependency pin, or release publication. The fork retains native WebGPU, Dawn/Tint, CMake, and C/C++/JNI interfaces; Chromium, Node, GN, Emscripten and browser-only texture queue extensions remain retired.
+
+## Mandatory stage order
+
+1. SOURCE/DIFF: Check out the exact commit and compare both HEAD and tree SHAs, then reject restored tracked browser/Chromium runtime paths and browser-only native texture APIs.
+2. LINT: Parse the native build and generator Python files with Python's AST without modifying the source tree.
+3. COMPILE: On Ubuntu 24.04 configure with pinned native dependencies, native Null backend, monolithic static CMake target, and browser/GPU/windowing targets disabled; compile webgpu_dawn, dawn_unittests and Tint's tint_cmd_test_test_cmd.
+4. TEST: Run tools/native_build_test.py, dawn_unittests and tint_unittests without positive-test filtering; capture exit codes, GTest XML and observed skips.
+5. RUNTIME: Install the exact newly built native library to a runner-owned prefix and compile and execute an independent C++ consumer using find_package(Dawn CONFIG REQUIRED), dawn::webgpu_dawn, wgpuCreateInstance and wgpuInstanceRelease.
+6. PROOF: Save source identity, per-stage admission ledger, compiler/test logs and installed binary SHA-256 hashes as a workflow artifact even on failure. Any failed prerequisite is FAIL; downstream stages cannot become PASS.
+
+A passed run qualifies only one Linux Null-backend configuration; it is not proof of Vulkan/physical GPU, Windows D3D12, Metal, Android JNI, compatibility with a future ChromeLLM pin, performance, rights, or a distributable release. The remaining upstream holds and independent hardware gates are still separate work.
+
+The source-pinned workflow is .github/workflows/dawn-native-qualification.yml. No merge, default-branch edit, or existing native build interface change is authorized by this CI proposal. See Dawn PR #41 and docs/ADR-0001-BROWSER-INDEPENDENCE.md for the existing native/browser boundary.
