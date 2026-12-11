@@ -1,0 +1,172 @@
+name: Dawn native exact-source qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dawn-native-qualification.yml'
+      - 'docs/DAWN_NATIVE_CI_QUALIFICATION.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-null-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SOURCE_COMMIT: d5e80c0fc0cdf3f9df9268336b4de565a262f426
+      SOURCE_TREE: 07edc5eef7da0c5fa6155275590734c2b2a8dfac
+      PROOF_DIR: ${{ runner.temp }}/dawn-proof
+      BUILD_DIR: ${{ runner.temp }}/dawn-build
+      INSTALL_DIR: ${{ runner.temp }}/dawn-install
+    steps:
+      - name: Checkout pinned Dawn fork source
+        uses: actions/checkout@v7
+        with:
+          repository: hsoliwal/dawn
+          ref: d5e80c0fc0cdf3f9df9268336b4de565a262f426
+          path: dawn
+          persist-credentials: false
+
+      - name: Pin exact source and reject retired browser paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PROOF_DIR"
+          actual_commit="$(git -C dawn rev-parse HEAD)"
+          actual_tree="$(git -C dawn rev-parse 'HEAD^{tree}')"
+          printf 'repository\thsoliwal/dawn\ncommit\t%s\ntree\t%s\n' "$actual_commit" "$actual_tree" | tee "$PROOF_DIR/source.tsv"
+          test "$actual_commit" = "$SOURCE_COMMIT"
+          test "$actual_tree" = "$SOURCE_TREE"
+          removed_paths=(
+            src/emdawnwebgpu third_party/emdawnwebgpu
+            src/dawn/node src/dawn/wire include/dawn/wire
+            src/utils/chromium_test_compat tools/gn tools/mb
+            third_party/v8 third_party/node third_party/emscripten
+            src/dawn/native/CopyTextureForBrowserHelper.cpp
+            src/dawn/native/CopyTextureForBrowserHelper.h
+          )
+          for path in "${removed_paths[@]}"; do
+            if test -n "$(git -C dawn ls-files -- "$path")"; then
+              echo "Retired browser path is tracked: $path" >&2
+              exit 1
+            fi
+          done
+          if git -C dawn grep -nE 'CopyTextureForBrowser|CopyExternalTextureForBrowser' -- src/dawn/dawn.json src/dawn/native; then
+            echo 'Retired browser-only queue API is present' >&2
+            exit 1
+          fi
+          printf 'SOURCE_IDENTITY\tPASS\t%s\t%s\n' "$actual_commit" "$actual_tree" >> "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Python AST static check without altering Dawn source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for name in ('tools/native_build_test.py', 'tools/fetch_dawn_dependencies.py',
+                       'generator/dawn_json_generator.py', 'generator/dawn_json_parsing.py'):
+              source = Path('dawn') / name
+              ast.parse(source.read_text(encoding='utf-8'), filename=str(source))
+              print('AST PASS:', name)
+          PY
+          printf 'LINT\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Configure native Null backend with pinned dependency fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S dawn -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DDAWN_FETCH_DEPENDENCIES=ON \
+            -DDAWN_ENABLE_INSTALL=ON \
+            -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC \
+            -DDAWN_BUILD_TESTS=ON \
+            -DTINT_BUILD_TESTS=ON \
+            -DDAWN_BUILD_SAMPLES=OFF \
+            -DDAWN_BUILD_BENCHMARKS=OFF \
+            -DDAWN_BUILD_PROTOBUF=OFF \
+            -DDAWN_USE_GLFW=OFF \
+            -DDAWN_USE_X11=OFF \
+            -DDAWN_USE_WAYLAND=OFF \
+            -DDAWN_ENABLE_D3D11=OFF \
+            -DDAWN_ENABLE_D3D12=OFF \
+            -DDAWN_ENABLE_METAL=OFF \
+            -DDAWN_ENABLE_VULKAN=OFF \
+            -DDAWN_ENABLE_DESKTOP_GL=OFF \
+            -DDAWN_ENABLE_OPENGLES=OFF \
+            -DDAWN_ENABLE_NULL=ON \
+            2>&1 | tee "$PROOF_DIR/configure.log"
+
+      - name: Compile Dawn Native, Tint and CPU-only unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build "$BUILD_DIR" \
+            --target webgpu_dawn dawn_unittests tint_cmd_test_test_cmd \
+            --parallel 2 2>&1 | tee "$PROOF_DIR/compile.log"
+          test "$(git -C dawn rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test "$(git -C dawn rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
+          printf 'COMPILE\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Run native boundary and Dawn/Tint unit test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 dawn/tools/native_build_test.py 2>&1 | tee "$PROOF_DIR/native-build-tests.log"
+          test -f "$BUILD_DIR/dawn_unittests"
+          test -f "$BUILD_DIR/tint_unittests"
+          "$BUILD_DIR/dawn_unittests" \
+            --gtest_output="xml:$PROOF_DIR/dawn-unit.xml" \
+            2>&1 | tee "$PROOF_DIR/dawn-unit.log"
+          "$BUILD_DIR/tint_unittests" \
+            --gtest_output="xml:$PROOF_DIR/tint-unit.xml" \
+            2>&1 | tee "$PROOF_DIR/tint-unit.log"
+          printf 'TESTS\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Install and execute an independent native C++ consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --install "$BUILD_DIR" --prefix "$INSTALL_DIR" \
+            2>&1 | tee "$PROOF_DIR/install.log"
+          mkdir -p "$RUNNER_TEMP/dawn-consumer"
+          cat > "$RUNNER_TEMP/dawn-consumer/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.22)
+          project(dawn_null_consumer LANGUAGES CXX)
+          find_package(Dawn REQUIRED CONFIG)
+          add_executable(dawn_null_consumer main.cpp)
+          target_compile_features(dawn_null_consumer PRIVATE cxx_std_20)
+          target_link_libraries(dawn_null_consumer PRIVATE dawn::webgpu_dawn)
+          CMAKE
+          cat > "$RUNNER_TEMP/dawn-consumer/main.cpp" <<'CPP'
+          #include <webgpu/webgpu.h>
+          int main() {
+              WGPUInstance instance = wgpuCreateInstance(nullptr);
+              if (instance == nullptr) return 2;
+              wgpuInstanceRelease(instance);
+              return 0;
+          }
+          CPP
+          cmake -S "$RUNNER_TEMP/dawn-consumer" \
+            -B "$RUNNER_TEMP/dawn-consumer-build" -G Ninja \
+            -DCMAKE_PREFIX_PATH="$INSTALL_DIR" \
+            2>&1 | tee "$PROOF_DIR/consumer-configure.log"
+          cmake --build "$RUNNER_TEMP/dawn-consumer-build" --parallel 2 \
+            2>&1 | tee "$PROOF_DIR/consumer-build.log"
+          "$RUNNER_TEMP/dawn-consumer-build/dawn_null_consumer" \
+            2>&1 | tee "$PROOF_DIR/consumer.log"
+          printf 'RUNTIME\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
+          find "$INSTALL_DIR" -type f \( -name '*.a' -o -name '*.so' \) -print0 | sort -z | xargs -0 -r sha256sum > "$PROOF_DIR/installed-binary-sha256.txt"
+          cat "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Retain source-bound logs and exact-stage proof
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dawn-linux-native-proof
+          path: ${{ runner.temp }}/dawn-proof/
+          if-no-files-found: warn
+          retention-days: 30
