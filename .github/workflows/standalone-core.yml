@@ -18,9 +18,9 @@ on:
         required: true
         default: false
   push:
-    paths: ['standalone/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-*/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
   pull_request:
-    paths: ['standalone/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
+    paths: ['standalone/**', 'standalone-*/**', '.github/actions/build-ai/**', '.github/workflows/standalone-core.yml']
 permissions:
   contents: read
 
@@ -48,7 +48,7 @@ jobs:
         run: python standalone/native/tests/lazy_runtime_smoke_test.py
       - name: Verify downloaded-runtime identity and source-free consumer contracts
         run: python -m unittest discover -s standalone/native/tests -p test_lazy_runtime_smoke.py -v
-      - name: Prove the browser guard still rejects Chrome-model providers in default paths
+      - name: Check retired browser paths and provider signatures
         run: python standalone/src/test/scripts/browser_free_guard_test.py -v
       - name: Verify bounded native child ownership and cleanup
         run: java -cp standalone/target/test-classes io.synexia.chromellm.standalone.NativeArtifactSmokeTestMain --lifecycle-self-test
@@ -148,24 +148,25 @@ jobs:
           cache-dependency-path: standalone/pom.xml
       - name: Reject legacy embedded browser runtime files
         run: |
-          git ls-files -- runtime reference webmcp scripts/build_runner.ps1 scripts/m3_rebuild_runner.py src/main/java/io/synexia/chromellm/chrome standalone/src/main/java/io/synexia/chromellm/standalone/ChromeAiBackend.java standalone/src/main/java/io/synexia/chromellm/standalone/ChatBridgeBackend.java standalone/src/main/java/io/synexia/chromellm/standalone/ChromeModelBackend.java .github/workflows/webmcp.yml .github/workflows/build-with-ai.yml .github/workflows/chromellm-build-advice.yml | tee /tmp/legacy-browser-tracked.txt
+          # Match the retired tree without making the workflow itself match the build reference check below.
+          git ls-files -- runtime reference webmcp 'standalone-chrome[-]experimental/**' scripts/build_runner.ps1 scripts/m3_rebuild_runner.py src/main/java/io/synexia/chromellm/chrome standalone/src/main/java/io/synexia/chromellm/standalone/ChromeAiBackend.java standalone/src/main/java/io/synexia/chromellm/standalone/ChatBridgeBackend.java standalone/src/main/java/io/synexia/chromellm/standalone/ChromeModelBackend.java .github/workflows/webmcp.yml .github/workflows/build-with-ai.yml .github/workflows/chromellm-build-advice.yml | tee /tmp/legacy-browser-tracked.txt
           test ! -s /tmp/legacy-browser-tracked.txt
           test ! -e docs/OPENAI_COMPAT_API.md
           test ! -e docs/M3_REBUILD_AND_DISTILLATION.md
           test ! -e '关键数据.md'
-      - name: Reject browser APIs in production Java and build action
+      - name: Reject browser APIs in Java, native sources and the build action
         run: |
-          if git grep -nE 'ChromeAiBackend|ChromeDevTools|ChromeProcess|ChatBridgeBackend|ChromeModelBackend|ChromeMl|ChromeModelDirectory|ChromeInstallation|optimization_guide_internal|OptGuideOnDeviceModel|GetChromeMLAPI|WebMcpBridge|document\.modelContext|chrome\.(runtime|tabs|scripting)|--backend[ =](chrome|bridge)|--chrome-base' -- src/main/java standalone/src/main/java .github/actions/build-ai; then
+          if git grep -nE 'ChromeAiBackend|ChromeDevTools|ChromeProcess|ChatBridgeBackend|ChatBridgeProvider|ChromeModelBackend|ChromeMl|ChromeMLBareRunner|ChromeModelDirectory|ChromeInstallation|optimization_guide_internal|OptGuideOnDeviceModel|GetChromeMLAPI|WebMcpBridge|document\.modelContext|chrome\.(runtime|tabs|scripting)|--backend[ =](chrome|bridge)|--chrome-base' -- src/main/java standalone/src/main/java native standalone/native .github/actions/build-ai; then
             echo 'Browser-dependent source reintroduced into ChromeLLM' >&2
             exit 1
           fi
-          # The default module only uses the provider service; the opt-in experimental module is never built by default.
+          # The standalone module consumes the provider service but ships no provider.
           if git ls-files -- standalone/src/main/resources/META-INF/services | grep .; then
             echo 'The default module must not register a model backend provider' >&2
             exit 1
           fi
           if git grep -nE 'chrome[-]experimental' -- pom.xml standalone/pom.xml .github; then
-            echo 'A default build or workflow references the opt-in experimental module' >&2
+            echo 'A build or workflow references the retired browser module' >&2
             exit 1
           fi
       - name: Reject obsolete browser inference guidance in active documentation

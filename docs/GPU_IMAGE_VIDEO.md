@@ -1,6 +1,6 @@
 # GPU Image and Video Runtime
 
-ChromeLLM includes a local pixel-processing runtime in addition to the existing ChromeML and diffusion layers.
+ChromeLLM processes pixels locally alongside its diffusion pipeline.
 
 ## Why this exists
 
@@ -8,7 +8,7 @@ Images and decoded video frames are arrays of RGBA pixels. Operations that are d
 
 The runtime therefore separates:
 
-1. **Intent / semantics** - optional Chrome AI or another model can decide what should happen.
+1. **Intent / semantics** - the caller or an optional model selects the operation.
 2. **Masks / structure** - object masks, depth, regions and coordinates describe where it should happen.
 3. **Execution** - OpenCL kernels perform the pixel work locally on a GPU.
 4. **Generative repair** - diffusion/inpainting is reserved for areas that genuinely require new visual content.

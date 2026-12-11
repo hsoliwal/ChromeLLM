@@ -21,9 +21,9 @@ The [standalone Java 21 module](../standalone/src/main/java/module-info.java) ex
 | `--backend jni` | `LlamaCppJniBackend` uses an explicit JNI library and in-process native llama.cpp | JNI library and licensed GGUF model; optional native Dawn/WebGPU device selection |
 | `--backend gemini` | `GeminiApiBackend` uses the hosted Gemini API through Java HTTP | Explicit API credentials and network access; **not** offline |
 
-`--backend chrome` and `--backend bridge` are rejected. The removed Chrome executable/profile/DevTools/ChromeML options do not belong to any active provider. No silent fallback from one provider to another, implicit browser launch, or unapproved model substitution is permitted.
+ChromeLLM rejects `--backend chrome`, `--backend chrome-ml` and `--backend bridge`. No supported provider accepts the retired browser options or falls back to another backend.
 
-The default module registers no separately packaged `ModelBackendProvider`. The opt-in, experimental [standalone-chrome-experimental](../standalone-chrome-experimental/README.md) module lies outside this boundary. No default build, test or workflow builds it. Only when its own JAR is on the module path does it add `--backend chrome-ml` (Chrome's on-device model, used in place on Windows) and the restored `--backend bridge`.
+The standalone module keeps the [ModelBackendProvider](../standalone/src/main/java/io/synexia/chromellm/standalone/ModelBackendProvider.java) extension point and registers no providers. The experimental module added in [PR #125](https://github.com/hsoliwal/ChromeLLM/pull/125) has been removed, including the native ChromeML runner and chat bridge. Provider discovery rejects registrations using the retired backend names so an old provider JAR cannot restore them.
 
 The local MCP **stdio** server, agent and workspace tools are process integrations, not browser WebMCP. The separate root [media/diffusion project](../pom.xml) retains its Java/JNA/JNI, OpenCL, OpenCV and FFmpeg functionality without a Chrome dependency. Neither a Java-only build nor a synthetic native test establishes correct trained-model inference.
 

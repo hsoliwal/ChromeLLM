@@ -25,6 +25,8 @@ jobs:
           java-version: "21"
           cache: maven
           cache-jdk: false
+      - name: Check for retired browser integrations on every pull request
+        run: python3 standalone/src/test/scripts/browser_free_guard_test.py -v
       - run: mvn -B test
 
   native:

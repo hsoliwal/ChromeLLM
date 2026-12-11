@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
 final class ModelBackendProviders {
     /** The backends this module implements; no provider may claim one of these names. */
     static final Set<String> BUILT_IN_BACKENDS = Set.of("cli", "jni", "gemini");
+    /** A stale provider JAR must not restore the retired browser backends. */
+    private static final Set<String> RETIRED_BACKENDS =
+            Set.of("chrome", "chrome-ml", "chromeml", "chrome-bridge", "bridge");
     /** Options that belong to the caller's session rather than to any backend. */
     static final Set<String> SESSION_OPTIONS = Set.of("--backend", "--prompt-file", "--max-tokens",
             "--timeout-seconds", "--stdio", "--mcp-stdio", "--list-devices", "--agent", "--agent-endpoint",
@@ -32,13 +35,13 @@ final class ModelBackendProviders {
         return admit(found);
     }
 
-    /** Rejects built-in or duplicate names and options that would shadow session or agent controls. */
+    /** Rejects built-in, retired or duplicate names and options that would shadow session or agent controls. */
     static List<ModelBackendProvider> admit(List<ModelBackendProvider> providers) {
         Set<String> names = new HashSet<>();
         for (ModelBackendProvider provider : providers) {
             String name = provider.name();
             if (name == null || !NAME.matcher(name).matches() || BUILT_IN_BACKENDS.contains(name)
-                    || !names.add(name)) {
+                    || RETIRED_BACKENDS.contains(name) || !names.add(name)) {
                 throw new IllegalStateException("model backend provider has an invalid or duplicate name");
             }
             Set<String> options = provider.options();
