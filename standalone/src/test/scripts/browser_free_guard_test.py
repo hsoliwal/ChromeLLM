@@ -3,20 +3,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """The CI browser guard still rejects Chrome-model providers in every default path.
 
-The guard's own pattern and scanned paths are read from standalone-core.yml, so this test checks
-the guard as CI runs it. It shows that the default tree passes, that every provider source of the
-opt-in experimental module would be rejected in a default path, and that no default POM or
-workflow builds that module.
+The guard's own pattern and scanned paths are read from standalone-core.yml. The retired
+module must be absent from both the Git index and working tree. Representative forbidden
+markers must still be refused; native Dawn/WebGPU and MCP stdio remain independent.
 """
 from pathlib import Path
 import re
 import sys
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOWS = ROOT / ".github" / "workflows"
 EXPERIMENTAL = ROOT / "standalone-chrome-experimental"
-EXPERIMENTAL_MAIN = EXPERIMENTAL / "provider" / "src" / "main" / "java"
 GUARD = re.compile(r"git grep -nE '([^']+)' -- ([^;\r\n]+); then\r?\n\s+echo 'Browser-dependent source reintroduced")
 
 
@@ -40,25 +39,32 @@ class BrowserFreeGuardTest(unittest.TestCase):
                 text = path.read_text(encoding="utf-8", errors="replace")
                 self.assertIsNone(pattern.search(text), f"guard match in default path {path}")
 
-    def test_every_experimental_provider_source_would_be_rejected_in_a_default_path(self):
+    def test_retired_provider_markers_refused_and_native_markers_retained(self):
         pattern, _ = guard()
-        providers = [path for path in sources(EXPERIMENTAL_MAIN)
-                     if path.suffix == ".java" and path.name.startswith(("Chrome", "ChatBridge"))]
-        self.assertGreaterEqual(len(providers), 6)
-        for path in providers:
-            text = path.read_text(encoding="utf-8")
-            self.assertIsNotNone(pattern.search(text), f"guard would admit {path.name} into a default path")
+        for marker in ("ChromeAiBackend", "ChatBridgeBackend", "ChromeMlBackend",
+                       "ChromeModelDirectory", "ChromeInstallation", "optimization_guide_internal",
+                       "OptGuideOnDeviceModel", "GetChromeMLAPI", "document.modelContext",
+                       "chrome.tabs", "--backend chrome-ml", "--backend bridge"):
+            with self.subTest(marker=marker):
+                self.assertIsNotNone(pattern.search(marker))
+        for marker in ("Dawn", "WebGPU", "WGSL", "LlamaCppJniBackend", "McpStdioServer",
+                       "ModelBackendProvider", "GeminiApiBackend"):
+            with self.subTest(marker=marker):
+                self.assertIsNone(pattern.search(marker))
 
-    def test_experimental_module_is_outside_guarded_built_and_triggered_paths(self):
-        _, paths = guard()
-        relative = EXPERIMENTAL.relative_to(ROOT).as_posix()
-        for scanned in paths:
-            self.assertFalse(relative.startswith(scanned.rstrip("/") + "/"), scanned)
-        for build in [ROOT / "pom.xml", ROOT / "standalone" / "pom.xml", *sorted(WORKFLOWS.glob("*.yml"))]:
+    def test_retired_module_absent_and_not_referenced_by_builds(self):
+        self.assertFalse(EXPERIMENTAL.exists() or EXPERIMENTAL.is_symlink())
+        result = subprocess.run(["git", "ls-files", "-z", "--",
+                                 EXPERIMENTAL.relative_to(ROOT).as_posix()],
+                                cwd=ROOT, check=True, capture_output=True)
+        self.assertEqual(b"", result.stdout)
+        for build in [ROOT / "pom.xml", ROOT / "standalone" / "pom.xml",
+                      *sorted(WORKFLOWS.glob("*.yml"))]:
             text = build.read_text(encoding="utf-8")
-            self.assertNotIn("chrome-experimental", text, f"{build} references the experimental module")
-        triggers = (WORKFLOWS / "standalone-core.yml").read_text(encoding="utf-8")
-        self.assertIn("paths: ['standalone/**'", triggers)
+            self.assertNotIn("chrome-experimental", text, f"{build} references the retired module")
+        workflow = (WORKFLOWS / "standalone-core.yml").read_text(encoding="utf-8")
+        self.assertIn("paths: ['standalone*/**'", workflow)
+        self.assertIn(":(glob)standalone-chrome[-]experimental/**", workflow)
 
     def test_default_module_registers_no_provider(self):
         services = ROOT / "standalone" / "src" / "main" / "resources" / "META-INF" / "services"

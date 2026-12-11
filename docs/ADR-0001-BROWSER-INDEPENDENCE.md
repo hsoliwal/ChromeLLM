@@ -2,6 +2,7 @@
 
 - Decision date: 2026-10-30; **reconciled with the implemented removals on 2026-11-18**
 - Status: **Accepted — browser runtime and adapters removed**
+- 2026-12-11 owner decision: withdraw the experimental Chrome-dependent module restored by PR #125, retaining the browser-neutral provider SPI and independent native Dawn. The former module remains in Git history; no installed-Chrome or Chrome-served model route ships in this tree.
 - Scope: `hsoliwal/ChromeLLM`, native Dawn fork dependency, and qualified downstream receivers
 - Historical note: The initial ADR considered optional Chrome Prompt/ChromeML adapters and future JNI. Those alternatives are **retired**; source history and donor attribution remain in Git history.
 
