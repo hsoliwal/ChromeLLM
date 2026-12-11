@@ -23,6 +23,7 @@ import java.util.Set;
 
 /** Explicit provider selection for local or hosted inference and bounded stdio sessions. */
 public final class StandaloneMain {
+    private static final String UNKNOWN_BACKEND = "unknown backend (expected cli, jni or gemini)";
     private static final int MAX_PROPERTIES_BYTES = 64 * 1024;
 
     private StandaloneMain() { }
@@ -212,6 +213,9 @@ public final class StandaloneMain {
 
     static ModelBackend backend(Map<String, String> options, Map<String, String> environment) throws Exception {
         String provider = options.getOrDefault("--backend", "cli");
+        if (ModelBackendProviders.RETIRED_BACKENDS.contains(provider)) {
+            throw new IllegalArgumentException(UNKNOWN_BACKEND);
+        }
         Path settings = modelSettings(options, environment);
         if (settings != null) {
             options = new HashMap<>(options);
@@ -286,7 +290,7 @@ public final class StandaloneMain {
                 yield new LlamaCppJniBackend(jniLibrary(options), model, context, threads, layers,
                         options.getOrDefault("--compute-backend", "auto"));
             }
-            default -> throw new IllegalArgumentException("unknown backend (expected cli, jni or gemini)");
+            default -> throw new IllegalArgumentException(UNKNOWN_BACKEND);
         };
     }
 

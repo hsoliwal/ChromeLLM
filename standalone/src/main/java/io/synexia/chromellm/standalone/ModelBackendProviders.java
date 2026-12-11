@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
 final class ModelBackendProviders {
     /** The backends this module implements; no provider may claim one of these names. */
     static final Set<String> BUILT_IN_BACKENDS = Set.of("cli", "jni", "gemini");
+    /** A stale provider JAR must not restore a retired browser backend. */
+    static final Set<String> RETIRED_BACKENDS =
+            Set.of("chrome", "chrome-ml", "chromeml", "chrome-bridge", "bridge");
     /** Options that belong to the caller's session rather than to any backend. */
     static final Set<String> SESSION_OPTIONS = Set.of("--backend", "--prompt-file", "--max-tokens",
             "--timeout-seconds", "--stdio", "--mcp-stdio", "--list-devices", "--agent", "--agent-endpoint",
@@ -41,11 +44,15 @@ final class ModelBackendProviders {
                     || !names.add(name)) {
                 throw new IllegalStateException("model backend provider has an invalid or duplicate name");
             }
+            if (RETIRED_BACKENDS.contains(name)) {
+                throw new IllegalStateException("remove the retired browser provider from the class or module path");
+            }
             Set<String> options = provider.options();
             if (options == null) throw new IllegalStateException("model backend provider " + name + " has no options");
             for (String option : options) {
                 if (option == null || !OPTION.matcher(option).matches() || SESSION_OPTIONS.contains(option)
-                        || option.startsWith("--agent")) {
+                        || option.startsWith("--agent") || option.startsWith("--chrome-")
+                        || option.equals("--bridge-url") || option.equals("--bridge-token-file")) {
                     throw new IllegalStateException("model backend provider " + name + " declares an invalid option");
                 }
             }

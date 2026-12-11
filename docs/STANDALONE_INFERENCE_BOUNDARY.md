@@ -23,7 +23,7 @@ The [standalone Java 21 module](../standalone/src/main/java/module-info.java) ex
 
 `--backend chrome` and `--backend bridge` are rejected. The removed Chrome executable/profile/DevTools/ChromeML options do not belong to any active provider. No silent fallback from one provider to another, implicit browser launch, or unapproved model substitution is permitted.
 
-The default module registers no separately packaged `ModelBackendProvider`. The opt-in, experimental [standalone-chrome-experimental](../standalone-chrome-experimental/README.md) module lies outside this boundary. No default build, test or workflow builds it. Only when its own JAR is on the module path does it add `--backend chrome-ml` (Chrome's on-device model, used in place on Windows) and the restored `--backend bridge`.
+The standalone module registers no `ModelBackendProvider`. Discovery rejects the retired names `chrome`, `chrome-ml`, `chromeml`, `chrome-bridge` and `bridge` even if an old JAR is present. It also rejects provider declarations for `--chrome-*`, `--bridge-url` and `--bridge-token-file`. Native Dawn/WebGPU remains available through llama.cpp JNI.
 
 The local MCP **stdio** server, agent and workspace tools are process integrations, not browser WebMCP. The separate root [media/diffusion project](../pom.xml) retains its Java/JNA/JNI, OpenCL, OpenCV and FFmpeg functionality without a Chrome dependency. Neither a Java-only build nor a synthetic native test establishes correct trained-model inference.
 

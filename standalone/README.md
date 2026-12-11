@@ -2,7 +2,9 @@
 
 The module has no third-party Java runtime dependency. It uses the JDK modules `java.base` and `java.net.http`. Select the local llama.cpp CLI/JNI or hosted Gemini API provider explicitly. The module has no browser code; Dawn is an optional native compute dependency for local WebGPU inference.
 
-The module declares `uses io.synexia.chromellm.standalone.ModelBackendProvider` and registers no provider. A separately packaged provider, on the module path beside this module, can add a `--backend` name and its own options. It cannot replace `cli`, `jni` or `gemini` or receive session options, and a built-in backend refuses its options. The only such provider is the opt-in, experimental [standalone-chrome-experimental](../standalone-chrome-experimental/README.md) module, which the default build never builds.
+The module declares `uses io.synexia.chromellm.standalone.ModelBackendProvider` and registers no provider. A separately packaged browser-independent provider, on the module path beside this module, can add a `--backend` name and its own options. It cannot replace `cli`, `jni` or `gemini` or receive session options, and a built-in backend refuses its options.
+
+The ChromeML and chat bridge providers have been retired. Remove their old provider JAR from the class path or module path when upgrading. Provider discovery rejects the retired names `chrome`, `chrome-ml`, `chromeml`, `chrome-bridge` and `bridge`. An invalid registration stops discovery before a backend opens.
 
 For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
@@ -76,7 +78,7 @@ Later runs rehash that cache. Use `--offline true` or Maven `-o` to require
 a verified local copy. A missing or damaged cache fails before inference.
 The downloader accepts models up to 64 GiB and allows one hour for acquisition,
 separately from inference. The local CLI and JNI backends require compatible
-GGUF weights. Chrome manages Gemini Nano downloads through its browser APIs.
+GGUF weights.
 
 ## Maven downloads and tests a real model
 
