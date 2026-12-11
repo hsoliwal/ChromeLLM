@@ -153,9 +153,9 @@ jobs:
           test ! -e docs/OPENAI_COMPAT_API.md
           test ! -e docs/M3_REBUILD_AND_DISTILLATION.md
           test ! -e '关键数据.md'
-      - name: Reject browser APIs in production Java and build action
+      - name: Reject browser APIs in Java, native sources and the build action
         run: |
-          if git grep -nE 'ChromeAiBackend|ChromeDevTools|ChromeProcess|ChatBridgeBackend|ChromeModelBackend|ChromeMl|ChromeModelDirectory|ChromeInstallation|optimization_guide_internal|OptGuideOnDeviceModel|GetChromeMLAPI|WebMcpBridge|document\.modelContext|chrome\.(runtime|tabs|scripting)|--backend[ =](chrome|bridge)|--chrome-base' -- src/main/java standalone/src/main/java .github/actions/build-ai; then
+          if git grep -nE 'ChromeAiBackend|ChromeDevTools|ChromeProcess|ChatBridgeBackend|ChatBridgeProvider|ChromeModelBackend|ChromeMl|ChromeMLBareRunner|ChromeModelDirectory|ChromeInstallation|optimization_guide_internal|OptGuideOnDeviceModel|GetChromeMLAPI|WebMcpBridge|document\.modelContext|chrome\.(runtime|tabs|scripting)|--backend[ =](chrome|bridge)|--chrome-base' -- src/main/java standalone/src/main/java native standalone/native .github/actions/build-ai; then
             echo 'Browser-dependent source reintroduced into ChromeLLM' >&2
             exit 1
           fi

@@ -44,6 +44,8 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
                 System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
         try {
             for (String name : List.of("chrome", "bridge", "chrome-ml", "chrome-bridge", "chromeml")) {
+                // A stale service registration must not turn a removed name into a selectable provider.
+                refusesAdmission(List.of(provider(name, Set.of())));
                 try {
                     StandaloneMain.backend(Map.of("--backend", name, "--model", model.toString(),
                             "--llama-bin", java.toString()), Map.of()).close();
@@ -64,7 +66,7 @@ public final class DefaultRuntimeBrowserFreeContractTestMain {
                     "--bridge-url", "--bridge-token-file", "--chrome-bin", "--chrome-profile")) {
                 try {
                     StandaloneMain.parse(new String[] {option, "x"});
-                    throw new AssertionError("experimental option accepted: " + option);
+                    throw new AssertionError("retired option accepted: " + option);
                 } catch (IllegalArgumentException refused) {
                     check(refused.getMessage().equals("unknown option " + option), option + " is unknown");
                 }

@@ -37,23 +37,21 @@ def tracked_paths(root, paths):
     return [p.decode("utf-8", "surrogateescape") for p in result.stdout.split(b"\0") if p]
 
 
-def sources(folder):
-    return sorted(path for path in folder.rglob("*") if path.is_file())
-
-
 class BrowserFreeGuardTest(unittest.TestCase):
     def test_default_paths_pass_the_guard(self):
         pattern, paths = guard()
-        self.assertIn("standalone/src/main/java", paths)
-        for scanned in paths:
-            for path in sources(ROOT / scanned):
-                text = path.read_text(encoding="utf-8", errors="replace")
-                self.assertIsNone(pattern.search(text), f"guard match in production path {path}")
+        for required in ("src/main/java", "standalone/src/main/java", "native",
+                         "standalone/native", ".github/actions/build-ai"):
+            self.assertIn(required, paths)
+        for path in tracked_paths(ROOT, paths):
+            text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+            self.assertIsNone(pattern.search(text), f"guard match in production path {path}")
 
     def test_guard_rejects_retired_provider_signatures(self):
         pattern, _ = guard()
         for token in ("ChromeAiBackend", "ChromeDevTools", "ChromeProcess", "ChatBridgeBackend",
-                      "ChromeModelBackend", "ChromeMlProvider", "ChromeModelDirectory",
+                      "ChatBridgeProvider", "ChromeModelBackend", "ChromeMlProvider", "ChromeModelDirectory",
+                      "ChromeMlBackend", "ChromeMLBareRunner", "--backend chrome-ml", "--backend bridge",
                       "ChromeInstallation", "optimization_guide_internal.dll", "OptGuideOnDeviceModel",
                       "GetChromeMLAPI", "WebMcpBridge", "document.modelContext", "chrome.runtime"):
             with self.subTest(token=token):
@@ -75,6 +73,7 @@ class BrowserFreeGuardTest(unittest.TestCase):
             root = Path(tmp)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             files = [f"{RETIRED_MODULE}/provider/src/main/java/Provider.java",
+                     f"{RETIRED_MODULE}/native/ChromeMLBareRunner.cpp",
                      f"{RETIRED_MODULE}/pom.xml", "runtime/legacy.cpp", "webmcp/bridge.js"]
             for name in files + ["standalone/src/main/java/LocalProvider.java"]:
                 path = root / name
