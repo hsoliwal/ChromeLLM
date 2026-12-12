@@ -7,11 +7,13 @@ foreach(name product llama dawn)
   file(MAKE_DIRECTORY "${notice_work}/${name}")
   file(WRITE "${notice_work}/${name}/LICENSE" "${name} license fixture only\n")
 endforeach()
-file(MAKE_DIRECTORY "${notice_work}/llama/licenses"
+file(MAKE_DIRECTORY "${notice_work}/product/LICENSES" "${notice_work}/llama/licenses"
   "${notice_work}/llama/ggml/src/ggml-cpu/llamafile"
   "${notice_work}/dawn/third_party/abseil-cpp"
   "${notice_work}/dawn/third_party/spirv-headers/src"
   "${notice_work}/bundle" "${notice_work}/empty")
+file(WRITE "${notice_work}/product/LICENSES/Apache-2.0.txt" "Product SPDX-named fixture only\n")
+file(WRITE "${notice_work}/product/LICENSES/private.cpp" "source must not be packaged\n")
 file(WRITE "${notice_work}/llama/licenses/Apache-2.0.txt" "SPDX-named fixture only\n")
 file(WRITE "${notice_work}/llama/ggml/src/ggml-cpu/llamafile/sgemm.cpp"
   "// Copyright 2024 Mozilla Foundation\n// Permission is hereby granted - fixture only\n// SOFTWARE.\n\nint private_kernel_body = 42;\n")
@@ -30,13 +32,49 @@ set(notice_args "-DCHROMELLM_PACKAGE_STAGE=${notice_stage}"
 run(PASS "${CMAKE_COMMAND}" ${notice_args}
   "-DCHROMELLM_DAWN_SOURCE=${notice_work}/dawn" -P "${notice_script}")
 set(notice_destination "${notice_stage}/META-INF/licenses")
-foreach(relative chromellm/LICENSE llama/LICENSE llama/licenses/Apache-2.0.txt llama/INLINE_NOTICES.txt dawn/LICENSE
+foreach(relative chromellm/LICENSE chromellm/licenses/Apache-2.0.txt llama/LICENSE llama/licenses/Apache-2.0.txt llama/INLINE_NOTICES.txt dawn/LICENSE
     dawn/third_party/abseil-cpp/LICENSE dawn/third_party/spirv-headers/src/LICENSE
     dawn/third_party/spirv-headers/README.chromium NOTICE_FILES.tsv)
   if(NOT EXISTS "${notice_destination}/${relative}")
     message(FATAL_ERROR "Missing expected packaged notice: ${relative}")
   endif()
 endforeach()
+file(SHA256 "${notice_work}/product/LICENSES/Apache-2.0.txt" source_license)
+file(SHA256 "${notice_destination}/chromellm/licenses/Apache-2.0.txt" packaged_license)
+if(NOT source_license STREQUAL packaged_license
+    OR EXISTS "${notice_destination}/chromellm/licenses/private.cpp")
+  message(FATAL_ERROR "Uppercase license directory lost attribution or included source")
+endif()
+file(READ "${notice_destination}/NOTICE_FILES.tsv" initial_inventory)
+string(FIND "${initial_inventory}" "chromellm/licenses/Apache-2.0.txt\t${source_license}" license_row)
+if(license_row EQUAL -1)
+  message(FATAL_ERROR "Uppercase source license missing from inventory")
+endif()
+# Only a case-sensitive filesystem can hold both spellings independently.
+if(NOT IS_DIRECTORY "${notice_work}/product/licenses")
+  file(MAKE_DIRECTORY "${notice_work}/product/licenses")
+  file(WRITE "${notice_work}/product/licenses/EXTRA.txt" "distinct fixture only\n")
+  file(WRITE "${notice_work}/product/licenses/Apache-2.0.txt" "Product SPDX-named fixture only\n")
+  run(PASS "${CMAKE_COMMAND}" ${notice_args}
+    "-DCHROMELLM_DAWN_SOURCE=${notice_work}/dawn" -P "${notice_script}")
+  if(NOT EXISTS "${notice_destination}/chromellm/licenses/EXTRA.txt")
+    message(FATAL_ERROR "Distinct lowercase source notice was lost")
+  endif()
+  file(READ "${notice_destination}/NOTICE_FILES.tsv" union_inventory)
+  file(WRITE "${notice_work}/product/licenses/Apache-2.0.txt" "conflicting fixture only\n")
+  run(REFUSE "${CMAKE_COMMAND}" ${notice_args}
+    "-DCHROMELLM_DAWN_SOURCE=${notice_work}/dawn" -P "${notice_script}")
+  file(READ "${notice_destination}/NOTICE_FILES.tsv" retained_union)
+  if(NOT union_inventory STREQUAL retained_union)
+    message(FATAL_ERROR "Conflicting source notices damaged the previous package")
+  endif()
+  file(REMOVE_RECURSE "${notice_work}/product/licenses")
+  run(PASS "${CMAKE_COMMAND}" ${notice_args}
+    "-DCHROMELLM_DAWN_SOURCE=${notice_work}/dawn" -P "${notice_script}")
+  if(EXISTS "${notice_destination}/chromellm/licenses/EXTRA.txt")
+    message(FATAL_ERROR "Restaging retained a removed notice")
+  endif()
+endif()
 file(READ "${notice_destination}/llama/INLINE_NOTICES.txt" inline_notices)
 if(NOT inline_notices MATCHES "Mozilla Foundation"
     OR NOT inline_notices MATCHES "Jeffrey Quesnelle and Bowen Peng"
