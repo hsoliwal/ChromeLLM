@@ -1,6 +1,6 @@
 # Dawn native exact-source CI qualification
 
-Status: REVIEW / CONFIGURE_FAIL (run 48760586645 on 2026-12-11; 52e9f000). This file defines the CI acceptance boundary before workflow code is introduced.
+Status: REVIEW / INSTALL_FAIL (run 48920657849 on 2026-12-12; exact Dawn d5e80c0f). Pre-install compile and tests passed; independent consumer not yet qualified.
 
 Source: hsoliwal/dawn commit d5e80c0fc0cdf3f9df9268336b4de565a262f426.
 Required source tree: 07edc5eef7da0c5fa6155275590734c2b2a8dfac.
@@ -39,3 +39,9 @@ The next exact-source run 48819035342 configured successfully and reached native
 ## Release standard-library contract follow-up (2026-12-12)
 
 Run 48917591745 passed source verification, GLFW prerequisite, configuration, native compilation, and 29 Python boundary tests. The unfiltered Dawn unit run executed 2,254 tests: 2,233 passed, 19 skipped, two failed (`ITypArrayDeathTest.OutOfBounds` and `ITypVectorDeathTest.OutOfBounds`), with one additional disabled test. Both tests require the underlying standard-library bounds assertions even in Release. The new GNU/Linux Null qualification configuration explicitly sets `-D_GLIBCXX_ASSERTIONS` for C++ compilation. An independent CMake Release fixture reproduced the four mutable/const array/vector unchecked accesses and verified they abort with assertions under the hardened flag; all valid probes pass. No test filtering, disabling, Dawn source mutation, backend changes or product release flag changes. Re-run the complete existing native compile, Dawn/Tint unit suites, installation and independent consumer before admission. Private exact-source witness: Synexia #21005.
+
+## Generated upstream header prerequisite (2026-12-12)
+
+[GitHub Actions run 48920657849](https://github.com/hsoliwal/ChromeLLM/actions/runs/48920657849), job `linux-null-native` 150458753579, independently checked Dawn source and compiled the pinned native/Tint targets. The recorded Dawn unit suite passed 2,235 tests, skipped 19, with one separately disabled test; the Tint unit suite passed 55,251 tests. The source-bound boundary stage also ran before those tests. **The subsequent CMake install failed**, before the independent C++ consumer, because `gen/include/webgpu_upstream/webgpu/webgpu_cpp.h` was absent. That failure is not an application/driver runtime failure and does not justify changing Dawn's public API or native backend.
+
+Exact source ownership is `hsoliwal/dawn@d5e80c0f:src/dawn/CMakeLists.txt`, which declares `webgpu_headers_gen` and `webgpu_upstream_cpp_headers_gen`. The former depends on all outputs of `DawnJSONGenerator(TARGET "webgpu_headers")`, including the three upstream C++ headers, while the latter depends on the enum-bitmask copy target and on `webgpu_headers_gen`. The existing CI compile list builds only `webgpu_dawn`, `dawn_unittests`, and Tint's `tint_cmd_test_test_cmd` targets. **Candidate correction:** add explicit `webgpu_upstream_cpp_headers_gen` to the build target list before unit tests and installation. This selects the existing source-declared generator dependency; it changes neither the pinned Dawn tree nor its API, native backend, dependency pins, or browser-retirement boundary. Re-run the entire workflow at the resulting CI commit. Report any new install/consumer error as a new failed gate rather than declaring success from this reasoning.
