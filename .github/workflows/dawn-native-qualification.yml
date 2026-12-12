@@ -74,6 +74,24 @@ jobs:
           PY
           printf 'LINT\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
 
+      - name: Provision and verify GLFW test headers (Null backend)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GLFW's header includes GL/gl.h even when Dawn's GL backends are disabled.
+          if ! dpkg-query -W -f='${Status}' libgl-dev 2>/dev/null | grep -qx 'install ok installed'; then
+            sudo apt-get -o Acquire::Retries=3 update 2>&1 | tee "$PROOF_DIR/glfw-apt-update.log"
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libgl-dev \
+              2>&1 | tee "$PROOF_DIR/glfw-apt-install.log"
+          fi
+          dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${Status}\n' libgl-dev \
+            | tee "$PROOF_DIR/glfw-package.tsv"
+          grep -q $'\tinstall ok installed$' "$PROOF_DIR/glfw-package.tsv"
+          printf '#include <GL/gl.h>\n' | c++ -x c++ -fsyntax-only - \
+            2>&1 | tee "$PROOF_DIR/glfw-header-compile.log"
+          sha256sum /usr/include/GL/gl.h | tee "$PROOF_DIR/glfw-header-sha256.txt"
+          printf 'GLFW_HEADERS\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
+
       - name: Configure native Null backend with pinned dependency fetch
         shell: bash
         run: |

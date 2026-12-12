@@ -31,3 +31,7 @@ The source-pinned workflow is .github/workflows/dawn-native-qualification.yml. N
 - Compilation: SKIPPED. Native tests: SKIPPED. Consumer runtime: SKIPPED. No successful build proof exists for this revision.
 - Workflow-only correction candidate: explicitly opt out of the optional compiler-dependent Dawn C++ module build via `DAWN_SUPPORTS_CXX_MODULES=OFF`, and enable the existing GLFW test infrastructure (`DAWN_USE_GLFW=ON`) without enabling Dawn X11/Wayland integration. The native library, APIs and source pin remain unchanged.
 - The follow-up run must independently verify both changes; no inferred build/test PASS is allowed.
+
+## Runner prerequisite follow-up (2026-12-12)
+
+The next exact-source run 48819035342 configured successfully and reached native compilation, then failed in the GLFW test-support target because its header includes `GL/gl.h`. The workflow now provisions the Ubuntu `libgl-dev` prerequisite when absent and verifies package status, C++ header compilation and the header digest before configuration. The Null-only backend configuration, pinned source, native targets and unfiltered tests are unchanged. GLFW test headers do not enable the Dawn OpenGL backends or restore any browser integration. Full hosted compilation, tests, install and consumer execution are still required. Source-pinned scoped verification is recorded in Synexia #21005.
