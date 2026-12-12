@@ -1,0 +1,50 @@
+# Dawn native exact-source CI qualification
+
+The Linux Null-backend check uses [Dawn commit 393b665](https://github.com/hsoliwal/dawn/commit/393b6651b9123eaee093c7ab8e2ae013411e274b), tree `f1d81229bd2531ec2e2ececddfbe76e9a23cbee7`. The [workflow runs](https://github.com/hsoliwal/ChromeLLM/pull/131/checks) record the outcome for each revision. This test pin is independent of ChromeLLM's production dependencies.
+
+## Execution location and locked contracts
+
+The Dawn repository has no observed GitHub Actions runs on its current commit; merged Dawn PR #41 reports HTTP 422 on attempted Actions dispatch. This proposal uses the functioning ChromeLLM GitHub Actions runners as an independent build executor. It does not change Dawn source, either main branch, ChromeLLM's existing Dawn dependency pin, or release publication. The fork retains native WebGPU, Dawn/Tint, CMake, and C/C++/JNI interfaces; Chromium, Node, GN, Emscripten and browser-only texture queue extensions remain retired.
+
+## Mandatory stage order
+
+1. SOURCE/DIFF: Check out the exact commit and compare both HEAD and tree SHAs, then reject restored tracked browser/Chromium runtime paths and browser-only native texture APIs.
+2. LINT: Parse the native build and generator Python files with Python's AST without modifying the source tree.
+3. COMPILE: On Ubuntu 24.04 configure with pinned native dependencies, native Null backend, monolithic static CMake target, and browser/GPU/windowing targets disabled; compile webgpu_dawn, dawn_unittests and Tint's tint_cmd_test_test_cmd.
+4. TEST: Run tools/native_build_test.py, dawn_unittests and tint_unittests without positive-test filtering; capture exit codes, GTest XML and observed skips.
+5. RUNTIME: Install the exact newly built native library to a runner-owned prefix and compile and execute an independent C++ consumer using find_package(Dawn CONFIG REQUIRED), dawn::webgpu_dawn, wgpuCreateInstance and wgpuInstanceRelease.
+6. PROOF: Save source identity, per-stage admission ledger, compiler/test logs and installed binary SHA-256 hashes as a workflow artifact even on failure. Any failed prerequisite is FAIL; downstream stages cannot become PASS.
+
+A passed run qualifies only one Linux Null-backend configuration; it is not proof of Vulkan/physical GPU, Windows D3D12, Metal, Android JNI, compatibility with a future ChromeLLM pin, performance, rights, or a distributable release. The remaining upstream holds and independent hardware gates are still separate work.
+
+The source-pinned workflow is .github/workflows/dawn-native-qualification.yml. No merge, default-branch edit, or existing native build interface change is authorized by this CI proposal. See Dawn PR #41 and docs/ADR-0001-BROWSER-INDEPENDENCE.md for the existing native/browser boundary.
+
+## Executed CI observations and correction (2026-12-11)
+
+- Exact source commit and tree verification: PASS (job 149899157092).
+- Retired browser-path and browser-only queue API refusal: PASS.
+- Python AST check: PASS.
+- CMake configuration: FAIL during generate. `dawncpp_module` CXX_MODULES scanning was unsupported by the selected Ubuntu 24.04 GCC runner; two native test targets also required `dawn::dawn_glfw` while `DAWN_USE_GLFW=OFF`.
+- Compilation: SKIPPED. Native tests: SKIPPED. Consumer runtime: SKIPPED. No successful build proof exists for this revision.
+- Workflow-only correction candidate: explicitly opt out of the optional compiler-dependent Dawn C++ module build via `DAWN_SUPPORTS_CXX_MODULES=OFF`, and enable the existing GLFW test infrastructure (`DAWN_USE_GLFW=ON`) without enabling Dawn X11/Wayland integration. The native library, APIs and source pin remain unchanged.
+- The follow-up run must independently verify both changes; no inferred build/test PASS is allowed.
+
+## Runner prerequisite follow-up (2026-12-12)
+
+The next exact-source run 48819035342 configured successfully and reached native compilation, then failed in the GLFW test-support target because its header includes `GL/gl.h`. The workflow now provisions the Ubuntu `libgl-dev` prerequisite when absent and verifies package status, C++ header compilation and the header digest before configuration. The Null-only backend configuration, pinned source, native targets and unfiltered tests are unchanged. GLFW test headers do not enable the Dawn OpenGL backends or restore any browser integration. Full hosted compilation, tests, install and consumer execution are still required. Source-pinned scoped verification is recorded in Synexia #21005.
+
+## Release standard-library contract follow-up (2026-12-12)
+
+Run 48917591745 passed source verification, GLFW prerequisite, configuration, native compilation, and 29 Python boundary tests. The unfiltered Dawn unit run executed 2,254 tests: 2,233 passed, 19 skipped, two failed (`ITypArrayDeathTest.OutOfBounds` and `ITypVectorDeathTest.OutOfBounds`), with one additional disabled test. Both tests require the underlying standard-library bounds assertions even in Release. The new GNU/Linux Null qualification configuration explicitly sets `-D_GLIBCXX_ASSERTIONS` for C++ compilation. An independent CMake Release fixture reproduced the four mutable/const array/vector unchecked accesses and verified they abort with assertions under the hardened flag; all valid probes pass. No test filtering, disabling, Dawn source mutation, backend changes or product release flag changes. Re-run the complete existing native compile, Dawn/Tint unit suites, installation and independent consumer before admission. Private exact-source witness: Synexia #21005.
+
+## Generated upstream header prerequisite (2026-12-12)
+
+[GitHub Actions run 48920657849](https://github.com/hsoliwal/ChromeLLM/actions/runs/48920657849), job `linux-null-native` 150458753579, independently checked Dawn source and compiled the pinned native/Tint targets. The recorded Dawn unit suite passed 2,235 tests, skipped 19, with one separately disabled test; the Tint unit suite passed 55,251 tests. The source-bound boundary stage also ran before those tests. **The subsequent CMake install failed**, before the independent C++ consumer, because `gen/include/webgpu_upstream/webgpu/webgpu_cpp.h` was absent. That failure is not an application/driver runtime failure and does not justify changing Dawn's public API or native backend.
+
+Exact source ownership is `hsoliwal/dawn@d5e80c0f:src/dawn/CMakeLists.txt`, which declares `webgpu_headers_gen` and `webgpu_upstream_cpp_headers_gen`. The former depends on all outputs of `DawnJSONGenerator(TARGET "webgpu_headers")`, including the three upstream C++ headers, while the latter depends on the enum-bitmask copy target and on `webgpu_headers_gen`. The existing CI compile list builds only `webgpu_dawn`, `dawn_unittests`, and Tint's `tint_cmd_test_test_cmd` targets. **Candidate correction:** add explicit `webgpu_upstream_cpp_headers_gen` to the build target list before unit tests and installation. This selects the existing source-declared generator dependency; it changes neither the pinned Dawn tree nor its API, native backend, dependency pins, or browser-retirement boundary. Re-run the entire workflow at the resulting CI commit. Report any new install/consumer error as a new failed gate rather than declaring success from this reasoning.
+
+## Installed package and test reports
+
+[Run 48926261514](https://github.com/hsoliwal/ChromeLLM/actions/runs/48926261514) built the upstream C++ headers and installed the static library. Its independent CMake project could not generate a build because the exported target requires `Threads::Threads`. The consumer now resolves the platform thread package before importing Dawn. It still links only the installed Dawn target and must create and release a WebGPU instance.
+
+The same run reported passing Tint tests but emitted invalid UTF-8 in a parameter name. The test-only revision above includes [Dawn #42](https://github.com/hsoliwal/dawn/pull/42). The workflow checks the original XML from both unfiltered suites, including case counts and failures. It retains the original reports even when a stage fails. A successful Null-backend run establishes CPU-side integration only.
