@@ -125,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           cmake --build "$BUILD_DIR" \
-            --target webgpu_dawn dawn_unittests tint_cmd_test_test_cmd \
+            --target webgpu_dawn dawn_unittests tint_cmd_test_test_cmd webgpu_upstream_cpp_headers_gen \
             --parallel 2 2>&1 | tee "$PROOF_DIR/compile.log"
           test "$(git -C dawn rev-parse HEAD)" = "$SOURCE_COMMIT"
           test "$(git -C dawn rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
