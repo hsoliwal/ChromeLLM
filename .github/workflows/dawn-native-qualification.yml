@@ -98,6 +98,7 @@ jobs:
           set -euo pipefail
           cmake -S dawn -B "$BUILD_DIR" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS \
             -DDAWN_FETCH_DEPENDENCIES=ON \
             -DDAWN_ENABLE_INSTALL=ON \
             -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC \
