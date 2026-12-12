@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      SOURCE_COMMIT: d5e80c0fc0cdf3f9df9268336b4de565a262f426
-      SOURCE_TREE: 07edc5eef7da0c5fa6155275590734c2b2a8dfac
+      SOURCE_COMMIT: 393b6651b9123eaee093c7ab8e2ae013411e274b
+      SOURCE_TREE: f1d81229bd2531ec2e2ececddfbe76e9a23cbee7
       PROOF_DIR: ${{ github.workspace }}/dawn-proof
       BUILD_DIR: ${{ github.workspace }}/dawn-build
       INSTALL_DIR: ${{ github.workspace }}/dawn-install
@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hsoliwal/dawn
-          ref: d5e80c0fc0cdf3f9df9268336b4de565a262f426
+          ref: 393b6651b9123eaee093c7ab8e2ae013411e274b
           path: dawn
           persist-credentials: false
 
@@ -156,6 +156,8 @@ jobs:
           cat > "$RUNNER_TEMP/dawn-consumer/CMakeLists.txt" <<'CMAKE'
           cmake_minimum_required(VERSION 3.22)
           project(dawn_null_consumer LANGUAGES CXX)
+          # The installed static target links Threads::Threads.
+          find_package(Threads REQUIRED)
           find_package(Dawn REQUIRED CONFIG)
           add_executable(dawn_null_consumer main.cpp)
           target_compile_features(dawn_null_consumer PRIVATE cxx_std_20)
@@ -181,6 +183,28 @@ jobs:
           printf 'RUNTIME\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
           find "$INSTALL_DIR" -type f \( -name '*.a' -o -name '*.so' \) -print0 | sort -z | xargs -0 -r sha256sum > "$PROOF_DIR/installed-binary-sha256.txt"
           cat "$PROOF_DIR/stage-ledger.tsv"
+
+      - name: Verify both original GoogleTest XML reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$PROOF_DIR" <<'PYTHON'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          proof = Path(sys.argv[1])
+          for name in ("dawn-unit.xml", "tint-unit.xml"):
+              root = ET.parse(proof / name).getroot()
+              total = int(root.attrib["tests"])
+              if (root.tag != "testsuites" or total < 1
+                      or len(root.findall("./testsuite/testcase")) != total
+                      or int(root.attrib["failures"]) or int(root.attrib["errors"])
+                      or root.find(".//failure") is not None or root.find(".//error") is not None):
+                  raise SystemExit(f"{name} has missing or failing test cases")
+              print(f"{name} verified {total} test cases")
+          PYTHON
+          printf 'XML\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
 
       - name: Retain source-bound logs and exact-stage proof
         if: always()
