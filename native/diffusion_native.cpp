@@ -54,8 +54,10 @@ float target(int mode, const float* condition, int length, int cw, int ch, int c
 
 void normalize(std::vector<float>& v) {
     auto mm = std::minmax_element(v.begin(), v.end());
-    float range = std::max(1e-8f, *mm.second - *mm.first);
-    for (float& x : v) x = (x - *mm.first) / range;
+    // The loop overwrites the element referenced by mm.first.
+    const float minimum = *mm.first;
+    const float range = std::max(1e-8f, *mm.second - minimum);
+    for (float& x : v) x = (x - minimum) / range;
 }
 }
 
