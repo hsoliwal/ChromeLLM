@@ -67,13 +67,15 @@ Every change that enters this repository follows owner invariant **SYNEXIA-OWNER
 
 Existing license, provenance, custody and repository-specific rules stay in force. This pointer is a policy record, not evidence that any code has already been transformed or verified.
 
-## One scope per LLM pass, and log-driven scaffolding (owner, 2026-12-20)
+## One scope per LLM pass, log-driven scaffolding, local Chrome LLM (owner, 2026-12-20)
 <!-- MOP-ONE-SCOPE-PER-LLM-PASS-2026-12-20-1 -->
 <!-- MOP-STUB-LOG-FILL-2026-12-20-1 -->
+<!-- MOP-LOCAL-CHROME-LLM-2026-12-20-1 -->
 
-Every change that enters this repository also follows owner invariants **SYNEXIA-MOP-ONE-SCOPE-PER-LLM-PASS-1** and **SYNEXIA-MOP-STUB-LOG-FILL-1**, kept in the private Synexia convergence workspace.
+Every change that enters this repository also follows owner invariants **SYNEXIA-MOP-ONE-SCOPE-PER-LLM-PASS-1**, **SYNEXIA-MOP-STUB-LOG-FILL-1** and **SYNEXIA-MOP-LOCAL-CHROME-LLM-1**, kept in the private Synexia convergence workspace.
 
 - **One scope per LLM pass:** a model works on one bounded scope at a time (one file, one package, one module, one project or one recipe), with that scope's contract sealed and its gate run before the work widens to the next scope. Independent scopes may be prepared in parallel; admission stays serial.
 - **Log-driven scaffolding:** stubs generated from the contract log what each method receives, returns and changes. Runs of the stubs and of the reference implementation produce logs; regex rules and extractive summaries mine them into candidate invariants, which only gates or a test oracle promote. Methods are then filled one at a time, and the logs become characterization tests. Logging stays out of shipped product code.
+- **Local Chrome LLM first:** because each pass is that small, it goes first to the on-device model of Chrome's built-in AI (Gemini Nano): no per-call cost, and no source leaves the machine. Its answers stay candidates (`MODEL_CANDIDATE`, never self-certified) until diff, lint, compile, tests and runtime pass. Cloud fallback stays off for private sources unless the owner allows it, and an unavailable model means the pass did not run.
 
 Existing license, provenance, custody and repository-specific rules stay in force. This pointer is a policy record, not evidence that any code has already been transformed or verified.
