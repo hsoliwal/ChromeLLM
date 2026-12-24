@@ -22,8 +22,10 @@ java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
   --prompt-file /path/to/request.txt
 ```
 
-Omitting `--model` preserves the Hydrogen default. The normal contract suite verifies explicit model
-selection and the exact loopback HTTP route without making a live Google API request.
+Omitting `--model` preserves the Hydrogen default. Google currently documents Neon access as limited
+to verified enterprise customers in supported regions; confirm your project's entitlement and region.
+The normal contract suite verifies explicit model selection and the exact loopback HTTP route without
+a live Google API request, and cannot certify entitlement.
 
 For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
