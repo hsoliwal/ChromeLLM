@@ -6,6 +6,27 @@ The module declares `uses io.synexia.chromellm.standalone.ModelBackendProvider` 
 
 The ChromeML and chat bridge providers have been retired. Remove their old provider JAR from the class path or module path when upgrading. Provider discovery rejects the retired names `chrome`, `chrome-ml`, `chromeml`, `chrome-bridge` and `bridge`. An invalid registration stops discovery before a backend opens.
 
+## Hosted Gemini model selection
+
+The hosted Gemini backend defaults to `gemini-4-hydrogen`. Select another API model explicitly with
+`--model`; the current provider accepts Google model identifiers, including `gemini-4-neon`.
+This is a hosted API selection, not a local model download. The API key remains in the process
+environment and is sent in the `x-goog-api-key` header; do not put it in command-line arguments,
+properties files, build logs or committed configuration.
+
+```sh
+export GEMINI_API_KEY=YOUR_API_KEY
+java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
+  --module io.synexia.chromellm.standalone/io.synexia.chromellm.standalone.StandaloneMain \
+  --backend gemini --model gemini-4-neon --thinking-level xhigh \
+  --prompt-file /path/to/request.txt
+```
+
+Omitting `--model` preserves the Hydrogen default. Google currently documents Neon access as limited
+to verified enterprise customers in supported regions; confirm your project's entitlement and region.
+The normal contract suite verifies explicit model selection and the exact loopback HTTP route without
+a live Google API request, and cannot certify entitlement.
+
 For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
 same Java CLI, records advice separately, and preserves the actual build result.
