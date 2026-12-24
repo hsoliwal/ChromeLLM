@@ -43,7 +43,9 @@ java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
 ```
 
 Set `GEMINI_API_KEY` in the process environment first. Omitting `--model` retains the existing
-`gemini-4-hydrogen` default.
+`gemini-4-hydrogen` default. Google currently documents Neon access as limited to verified enterprise
+customers in supported regions; confirm your project's entitlement/region before using this route.
+The tests verify local selection and request construction, not account access or a live Neon response.
 
 For Hydrogen, after setting `GEMINI_API_KEY` in the process environment:
 
