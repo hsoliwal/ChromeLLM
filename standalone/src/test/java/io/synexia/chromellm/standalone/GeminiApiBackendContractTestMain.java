@@ -31,6 +31,7 @@ public final class GeminiApiBackendContractTestMain {
         configurationContracts();
         try (Server server = new Server()) {
             requestAndResponseContracts(server);
+            neonModelRoute(server);
             requestBounds(server);
             rejectedResponses(server);
             deadlineAndLifecycleContracts(server);
@@ -112,6 +113,18 @@ public final class GeminiApiBackendContractTestMain {
                 check(server.requests.getLast().body.contains("\"thinkingLevel\":\""
                         + level.toUpperCase(java.util.Locale.ROOT) + "\""), "thinking level " + level);
             }
+        }
+    }
+
+    private static void neonModelRoute(Server server) throws Exception {
+        server.reply = exchange -> send(exchange, 200, success("Neon candidate"));
+        try (GeminiApiBackend backend = server.backend("gemini-4-neon", "xhigh")) {
+            ModelResponse result = backend.infer(request(Duration.ofSeconds(5)));
+            check(result.backendId().equals("gemini-api:gemini-4-neon"), "explicit Neon backend identity");
+            check(server.requests.getLast().uri.toString()
+                    .equals("/v1beta/models/gemini-4-neon:generateContent"), "explicit Neon model route");
+            check(server.requests.getLast().body.contains("\"thinkingLevel\":\"XHIGH\""),
+                    "explicit Neon thinking level");
         }
     }
 
@@ -348,7 +361,11 @@ public final class GeminiApiBackendContractTestMain {
         }
 
         GeminiApiBackend backend(String thinking) {
-            return new GeminiApiBackend(KEY, "gemini-4-hydrogen", thinking, base);
+            return backend("gemini-4-hydrogen", thinking);
+        }
+
+        GeminiApiBackend backend(String model, String thinking) {
+            return new GeminiApiBackend(KEY, model, thinking, base);
         }
 
         @Override
