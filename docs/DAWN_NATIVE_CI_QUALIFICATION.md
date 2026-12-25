@@ -1,6 +1,6 @@
 # Dawn native exact-source CI qualification
 
-The Linux Null-backend check uses [Dawn commit 393b665](https://github.com/hsoliwal/dawn/commit/393b6651b9123eaee093c7ab8e2ae013411e274b), tree `f1d81229bd2531ec2e2ececddfbe76e9a23cbee7`. The [workflow runs](https://github.com/hsoliwal/ChromeLLM/pull/131/checks) record the outcome for each revision. This test pin is independent of ChromeLLM's production dependencies.
+The Linux Null-backend check is now proposed for [Dawn commit c2b118f](https://github.com/hsoliwal/dawn/commit/c2b118fdce7bef8a898c6164c4dfaeb42a5b2341), tree `76c70de723c85179898647a9b54848e1e6ed9b23`. The [workflow runs](https://github.com/hsoliwal/ChromeLLM/pull/131/checks) are the sole acceptance evidence for this new source identity; the older run at `393b6651b9123eaee093c7ab8e2ae013411e274b` proved only its pinned revision. This CI pin remains independent of ChromeLLM production dependencies.
 
 ## Execution location and locked contracts
 
@@ -48,3 +48,9 @@ Exact source ownership is `hsoliwal/dawn@d5e80c0f:src/dawn/CMakeLists.txt`, whic
 [Run 48926261514](https://github.com/hsoliwal/ChromeLLM/actions/runs/48926261514) built the upstream C++ headers and installed the static library. Its independent CMake project could not generate a build because the exported target requires `Threads::Threads`. The consumer now resolves the platform thread package before importing Dawn. It still links only the installed Dawn target and must create and release a WebGPU instance.
 
 The same run reported passing Tint tests but emitted invalid UTF-8 in a parameter name. The test-only revision above includes [Dawn #42](https://github.com/hsoliwal/dawn/pull/42). The workflow checks the original XML from both unfiltered suites, including case counts and failures. It retains the original reports even when a stage fails. A successful Null-backend run establishes CPU-side integration only.
+
+## Current Dawn HEAD requalification request (2026-12-25)
+
+The GitHub compare of `393b6651b9123eaee093c7ab8e2ae013411e274b...c2b118fdce7bef8a898c6164c4dfaeb42a5b2341` has exactly **eight additional commits** and reports changed paths only `AGENTS.md` and `.m3/EVIDENCE-PROTOCOL-20261223.md`; no C++/Tint/source-tree equivalence is inferred from this path comparison. The test-only workflow pin names `c2b118fdce7bef8a898c6164c4dfaeb42a5b2341` and tree `76c70de723c85179898647a9b54848e1e6ed9b23`, and retains the existing retired-browser refusal, Python AST lint, GLFW prerequisite, native Null build, unfiltered Dawn/Tint test suites, install, independent C++ consumer and original-GTest XML checks. The source-identity gate must verify both hashes before compiling.
+
+**Admission state: HOLD until the new workflow commit has finished executing on GitHub.** The previously green [run 48930219119](https://github.com/hsoliwal/ChromeLLM/actions/runs/48930219119) remains historical proof only for Dawn `393b6651b9123eaee093c7ab8e2ae013411e274b`. No claim is made for Windows D3D12, macOS Metal, Android JNI, Vulkan, physical GPU, production Maven pin, or full Dawn recursive source census. Evidence and follow-on work are under [Synexia M3 packet PR #21302](https://github.com/hsoliwal/com.synexia/pull/21302).

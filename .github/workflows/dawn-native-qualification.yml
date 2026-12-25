@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      SOURCE_COMMIT: 393b6651b9123eaee093c7ab8e2ae013411e274b
-      SOURCE_TREE: f1d81229bd2531ec2e2ececddfbe76e9a23cbee7
+      SOURCE_COMMIT: c2b118fdce7bef8a898c6164c4dfaeb42a5b2341
+      SOURCE_TREE: 76c70de723c85179898647a9b54848e1e6ed9b23
       PROOF_DIR: ${{ github.workspace }}/dawn-proof
       BUILD_DIR: ${{ github.workspace }}/dawn-build
       INSTALL_DIR: ${{ github.workspace }}/dawn-install
@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hsoliwal/dawn
-          ref: 393b6651b9123eaee093c7ab8e2ae013411e274b
+          ref: c2b118fdce7bef8a898c6164c4dfaeb42a5b2341
           path: dawn
           persist-credentials: false
 
