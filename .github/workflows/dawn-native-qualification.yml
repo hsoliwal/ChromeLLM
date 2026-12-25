@@ -206,6 +206,46 @@ jobs:
           PYTHON
           printf 'XML\tPASS\n' >> "$PROOF_DIR/stage-ledger.tsv"
 
+      - name: Stage installed static archive for independent byte custody
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${INSTALL_DIR:?missing INSTALL_DIR}"
+          : "${PROOF_DIR:?missing PROOF_DIR}"
+          test -d "$INSTALL_DIR"
+          test -d "$PROOF_DIR"
+          library="$INSTALL_DIR/lib/libwebgpu_dawn.a"
+          original_hashes="$PROOF_DIR/installed-binary-sha256.txt"
+          ledger="$PROOF_DIR/stage-ledger.tsv"
+          test -f "$library" && test -s "$library" && test ! -L "$library"
+          test -f "$original_hashes" && test ! -L "$original_hashes"
+          test -f "$ledger" && test ! -L "$ledger"
+          for gate in SOURCE_IDENTITY LINT GLFW_HEADERS COMPILE TESTS RUNTIME XML; do
+            awk -F '\t' -v stage="$gate" '$1 == stage { if ($2 != "PASS") exit 2; n++ }
+              END { if (n != 1) exit 3 }' "$ledger"
+          done
+          awk -F '\t' '$1 == "BINARY_EXPORT" { if ($2 != "PASS") exit 2; n++ }
+            END { if (n > 1) exit 3 }' "$ledger"
+          sha256sum --status --check "$original_hashes"
+          out_dir="$PROOF_DIR/installed-binary"
+          out="$out_dir/libwebgpu_dawn.a"
+          test ! -L "$out_dir" && test ! -L "$out"
+          mkdir -p "$out_dir"
+          install -m 0644 "$library" "$out"
+          original_sha="$(sha256sum "$library" | awk '{ print $1 }')"
+          copy_sha="$(sha256sum "$out" | awk '{ print $1 }')"
+          test "$original_sha" = "$copy_sha"
+          bytes="$(stat -c '%s' "$out")"
+          test "$bytes" -gt 0
+          printf 'file\tbytes\tsha256\ninstalled-binary/libwebgpu_dawn.a\t%s\t%s\n' \
+            "$bytes" "$copy_sha" > "$PROOF_DIR/binary-custody.tsv"
+          printf '%s  installed-binary/libwebgpu_dawn.a\n' "$copy_sha" \
+            > "$PROOF_DIR/installed-binary-copy-sha256.txt"
+          (cd "$PROOF_DIR" && sha256sum --status --check installed-binary-copy-sha256.txt)
+          if ! grep -q $'^BINARY_EXPORT\tPASS$' "$ledger"; then
+            printf 'BINARY_EXPORT\tPASS\n' >> "$ledger"
+          fi
+
       - name: Retain source-bound logs and exact-stage proof
         if: always()
         uses: actions/upload-artifact@v7
