@@ -12,10 +12,10 @@ Everything else in this file is detail. The work itself is one loop:
 2. **Pack it:** the unit's bytes and hashes, its parent's public contract, the rules that apply,
    the gates, and earlier evidence for the same input.
 3. **Run one pass:** an existing recipe first, the local Chrome model next, a larger model only for
-   what is left. A model answer is only a candidate; the gates decide. New code and refactoring: a
-   recipe scaffolds stubs that log every call and state WHAT the method does, HOW, WHY, IN, OUT,
-   EFFECTS, COST and EXAMPLES; a driver runs them; each body is synthesized from that description
-   and its logged examples, one method per pass, and enters the source only through a recipe.
+   what is left. A model answer is only a candidate. For new code, refactors and repairs, use a
+   recipe to scaffold missing behavior or add test-only probes. Describe WHAT, HOW, WHY, IN, OUT,
+   EFFECTS, COST and EXAMPLES. Run the driver, then use the observations to fill or fix one method
+   per pass through the owning recipe. Reached unfinished stubs block the affected scope.
 4. **Gate it:** a gate that did not run, for any reason (not configured, skipped, no runner), has
    the result NOT_RUN: never FAIL, never PASS. Other results are PASS or FAIL. Run diff, lint,
    compile, tests, runtime, in that order, never failing fast (Maven `-fae`).
@@ -123,6 +123,28 @@ LDD is mandatory for new development, repair, atomization and patternization, in
 
 This invariant governs implementation and documentation; it does not supersede stricter safety, privacy, licensing, repository-specific constraints or required approval gates.
 <!-- END SYNEXIA-LDD-INVARIANT-1 -->
+
+<!-- MOP-LOG-FIRST-FIX-2026-12-25-1 -->
+<!-- SYNEXIA-LDD-DEBUG-CONSOLIDATION-20261225 -->
+## Consolidation-first debugging and FAQ-driven development
+
+1. **Bound the failure.** Pin the revision, owning test and contract. Run the smallest failing
+   case in isolation and record the expected result, actual result and failure fingerprint.
+   Trace resolved imports, callers and callees to the first boundary whose observation breaks
+   the contract. Use the existing logger, debugger, harness or build tool. Use bounded, redacted
+   test-only probes for entry, exit, branches and dependency calls. Keep raw evidence in the
+   authorized evidence workspace.
+2. **Repair the owner.** Reuse or adapt an existing implementation, recipe or build goal after
+   checking its contract and license. Scaffold missing behavior only. A reached unfinished stub
+   fails explicitly and blocks dependent scopes. Re-run the same stimulus against an independent
+   oracle before and after the repair, remove temporary probes, and replay the recipe to a fixed
+   point. Recheck callers and dependencies if their source changes.
+3. **Reconcile requirements and evidence.** Give each FAQ-driven development (M3-FAQDD) question a
+   stable source reference, owner, dependencies, answer or explicit unknown, acceptance example,
+   counterexample and current test or evidence reference. Update it when the actual traversal
+   disagrees. Use MOP/M3 CPU extraction and CPULLM summarization before any model pass on unresolved
+   evidence. Record unrun gates and recheck callers and consumers from the leaf upward. This
+   instruction applies in nested scopes and remains operative when private references are unavailable.
 
 
 <!-- M3-DCD-LDD-1:2026-12-26 -->
