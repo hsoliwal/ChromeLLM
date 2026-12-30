@@ -11,7 +11,7 @@ public record DiffusionCondition(DiffusionMode mode, float[] data, int width, in
             throw new IllegalArgumentException("dimensions must be non-negative");
         }
         if ((mode == DiffusionMode.IMAGE || mode == DiffusionMode.DEPTH)
-                && width * height * Math.max(channels, 1) != data.length) {
+                && DiffusionRequest.checkedSampleCount(width, height, Math.max(channels, 1)) != data.length) {
             throw new IllegalArgumentException("condition data does not match dimensions");
         }
     }

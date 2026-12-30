@@ -7,7 +7,7 @@ public record DiffusionResult(int width, int height, int channels, float[] pixel
     public DiffusionResult {
         pixels = Arrays.copyOf(pixels, pixels.length);
         metadata = Map.copyOf(metadata);
-        if (pixels.length != width * height * channels) {
+        if (pixels.length != DiffusionRequest.checkedSampleCount(width, height, channels)) {
             throw new IllegalArgumentException("pixel buffer does not match dimensions");
         }
     }
