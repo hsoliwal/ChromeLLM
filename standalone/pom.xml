@@ -93,6 +93,17 @@
             </configuration>
           </execution>
           <execution>
+            <id>text-signal-contract-tests</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>java</goal>
+            </goals>
+            <configuration>
+              <mainClass>io.synexia.chromellm.standalone.TextSignalContractTestMain</mainClass>
+              <classpathScope>test</classpathScope>
+            </configuration>
+          </execution>
+          <execution>
             <id>gemini-api-contract-tests</id>
             <phase>verify</phase>
             <goals>

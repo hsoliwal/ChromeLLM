@@ -423,6 +423,14 @@ final class WorkspaceTools implements AutoCloseable {
                 "firstOffset", firstOffset, "firstLine", firstLine, "excerpt", excerpt); }
     }
 
+    /** Reuse workspace match semantics for a decoded snapshot. Zero means no occurrence. */
+    static int firstLiteralLine(String text, String literal, AgentDeadline deadline)
+            throws InterruptedException, TimeoutException {
+        if (literal.isEmpty()) throw new IllegalArgumentException("empty literal");
+        Hit hit = match("", text, literal, deadline);
+        return hit == null ? 0 : hit.firstLine();
+    }
+
     /** Uses the JDK UTF-16 owner. The file and query caps bound its non-linear worst case. */
     private static Hit match(String path, String text, String query, AgentDeadline deadline)
             throws InterruptedException, TimeoutException {

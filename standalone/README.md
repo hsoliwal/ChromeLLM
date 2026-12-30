@@ -10,6 +10,79 @@ For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
 same Java CLI, records advice separately, and preserves the actual build result.
 
+## Choose a review task from text files
+
+Start with an ordinary build log. This command reads the files you name and
+suggests which task to inspect first. It runs locally with JDK 21. It needs
+no account, model, API key, Maven installation or network connection.
+
+From the repository root, run these commands in Command Prompt, PowerShell or
+a POSIX shell. The quotes around the argument files also work in PowerShell.
+
+```sh
+cd standalone
+javac "@signals.sources"
+java "@signals.args" "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt
+```
+
+The example returns `"selected":"build"`. In `sources[0].firstLines`, the value
+`"build":2` points to line 2 of the first input. The command prints a JSON
+proposal and never runs a task. Compile once, then replace the two labels,
+literal phrases and input filenames as needed. Use `java "@signals.args" --help`
+to see the options. To force review when any log includes a marker, add a veto.
+
+```sh
+java "@signals.args" --veto "Compilation failed" "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt
+```
+
+That command returns `HOLD` with `MANDATORY_HOLD`. The veto is on line 3.
+`firstVetoLine` refers to the generated ledger. `sources[i].vetoLine` refers to
+the original file. File numbers follow command-line order starting at 1.
+Results include source hashes and line numbers. They omit filenames, matching
+text and excerpts. The human-readable input stays with you.
+
+### How are files counted?
+
+- Put 2 to 32 distinct `ID=literal` pairs before `--`. Only these IDs are eligible.
+  Use ASCII letters, digits, dots, underscores and hyphens, up to 128 characters.
+  An ID cannot begin with a hyphen. Matching uses case-sensitive literal substrings,
+  including punctuation. Each term may contain up to 256 UTF-16 code units.
+  Use a space between `--veto` and its value. The value cannot begin with `--`.
+- One distinct byte sequence has one vote. Duplicate files and repeated mentions
+  add no weight. A source that matches exactly one template favors it. A source
+  with no match or several matches stays unknown for all templates. Its weight
+  remains in the denominator. A strict majority of distinct sources must favor
+  the same template. Any veto blocks the proposal.
+- Supply 1 to 128 regular UTF-8 files, up to 1 MiB per file and 16 MiB total,
+  including copies. Save stable snapshots first. A missing file, invalid UTF-8,
+  NUL byte, final symbolic link, exceeded size limit or timeout fails the whole
+  command. The one-minute processing deadline is checked between operations.
+  An underlying blocking file read may take longer.
+- This is literal evidence. A quote, negation or repeated report with different
+  bytes can affect the count. Decide which sources are independent and relevant
+  before using the command. A proposal requires human review.
+
+### How do I replay a result?
+
+Keep the original files, arguments and the result's top-level `sha256`.
+Run the same command with `--sha256 HEX` before the terms. Changed policy or
+input bytes cause `STALE_INPUT`. Reordering terms or files preserves the ledger
+hash. Duplicate copies change the occurrence record while preserving the vote.
+
+Use `--ledger` instead of `--sha256` to print the generated JSON Lines input
+for the measured-signal command below. Keep the bytes unchanged when saving
+the ledger. For example, in Command Prompt or a POSIX shell, from `standalone`:
+
+```sh
+java "@signals.args" --ledger "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt > signals.jsonl
+java -cp target/text-signals io.synexia.chromellm.standalone.SignalChoiceMain < signals.jsonl
+```
+
+The file reader calls the existing workspace matcher, JSON codec and signal
+comparator. New Java files follow [Apache-2.0](../LICENSES/Apache-2.0.txt).
+The existing JSON codec retains its [MIT license](../LICENSE).
+The next section starts from the repository root again.
+
 ## Choose a template offline from measured signals
 
 When a build fails, which evidence should you inspect first? The example proposes
