@@ -10,6 +10,175 @@ For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
 same Java CLI, records advice separately, and preserves the actual build result.
 
+## Choose a review task from text files
+
+Start with an ordinary build log. This command reads the files you name and
+suggests which task to inspect first. It runs locally with JDK 21. It needs
+no account, model, API key, Maven installation or network connection.
+
+From the repository root, run these commands in Command Prompt, PowerShell or
+a POSIX shell. The quotes around the argument files also work in PowerShell.
+
+```sh
+cd standalone
+javac "@signals.sources"
+java "@signals.args" "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt
+```
+
+The example returns `"selected":"build"`. In `sources[0].firstLines`, the value
+`"build":2` points to line 2 of the first input. The command prints a JSON
+proposal and never runs a task. Compile once, then replace the two labels,
+literal phrases and input filenames as needed. Use `java "@signals.args" --help`
+to see the options. To force review when any log includes a marker, add a veto.
+
+```sh
+java "@signals.args" --veto "Compilation failed" "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt
+```
+
+That command returns `HOLD` with `MANDATORY_HOLD`. The veto is on line 3.
+`firstVetoLine` refers to the generated ledger. `sources[i].vetoLine` refers to
+the original file. File numbers follow command-line order starting at 1.
+Results include source hashes and line numbers. They omit filenames, matching
+text and excerpts. The human-readable input stays with you.
+
+### Can I reuse the same rules without retyping them?
+
+Yes. A saved rule file holds a version, an array of ID and phrase pairs, and
+an optional hold phrase. It carries no sources, weights, decisions or replay
+digest. Start with [the sample](examples/signal-rules.json). From `standalone`
+after compiling, run the following.
+
+```sh
+java "@signals.args" --rules examples/signal-rules.json -- examples/failed-build.txt
+java "@signals.args" --ledger --rules examples/signal-rules.json -- examples/failed-build.txt
+```
+
+The first command proposes `build`. Both commands use the same matcher and
+comparator as the inline form. To create a portable profile, redirect UTF-8
+output in Command Prompt or a POSIX shell to a new filename.
+
+```sh
+java "@signals.args" --export-rules --veto "Compilation failed" "build=BUILD FAILURE" "docs=broken link" > saved-rules.json
+java "@signals.args" --rules saved-rules.json -- examples/failed-build.txt
+```
+
+The second command holds on line 3. The file uses schema
+`unique-literal-majority-v1`. Use a single UTF-8 JSON object with exactly the
+three fields shown in the sample. Use `null` for an absent veto. Each pair
+is an array of two strings. The 64 KiB limit includes whitespace. Portable
+phrases must fit on one line. The direct CLI still accepts multiline terms.
+Duplicate fields, unknown versions, invalid characters and unrecognized
+fields are rejected. Keep sensitive phrases private.
+
+Supply either a rule file or inline terms. Overrides are refused. Use
+`--export-rules` as the first argument with inline terms only. It emits
+the profile to standard output without opening any source files. A saved
+profile contains data only. It cannot select a command, filename or output
+location.
+
+### How are files counted?
+
+- Put 2 to 32 distinct `ID=literal` pairs before `--`. Only these IDs are eligible.
+  Use ASCII letters, digits, dots, underscores and hyphens, up to 128 characters.
+  An ID cannot begin with a hyphen. Matching uses case-sensitive literal substrings,
+  including punctuation. Each term may contain up to 256 UTF-16 code units.
+  Use a space between `--veto` and its value. The value cannot begin with `--`.
+- One distinct byte sequence has one vote. Duplicate files and repeated mentions
+  add no weight. A source that matches exactly one template favors it. A source
+  with no match or several matches stays unknown for all templates. Its weight
+  remains in the denominator. A strict majority of distinct sources must favor
+  the same template. Any veto blocks the proposal.
+- Supply 1 to 128 regular UTF-8 files, up to 1 MiB per file and 16 MiB total,
+  including copies. Save stable snapshots first. A missing file, invalid UTF-8,
+  NUL byte, final symbolic link, exceeded size limit or timeout fails the whole
+  command. The one-minute processing deadline is checked between operations.
+  An underlying blocking file read may take longer.
+- This is literal evidence. A quote, negation or repeated report with different
+  bytes can affect the count. Decide which sources are independent and relevant
+  before using the command. A proposal requires human review.
+
+### How do I replay a result?
+
+Keep the original files, arguments and the result's top-level `sha256`.
+Run the same command with `--sha256 HEX` before the terms. Changed policy or
+input bytes cause `STALE_INPUT`. A stale report includes `expectedSha256` and
+the observed `sha256`. A matching pin keeps the original result unchanged.
+Reordering terms or files preserves the ledger
+hash. Duplicate copies change the occurrence record while preserving the vote.
+
+Use `--ledger` instead of `--sha256` to print the generated JSON Lines input
+for the measured-signal command below. Keep the bytes unchanged when saving
+the ledger. For example, in Command Prompt or a POSIX shell, from `standalone`:
+
+```sh
+java "@signals.args" --ledger "build=BUILD FAILURE" "docs=broken link" -- examples/failed-build.txt > signals.jsonl
+java -cp target/text-signals io.synexia.chromellm.standalone.SignalChoiceMain < signals.jsonl
+```
+
+The file reader calls the existing workspace matcher, JSON codec and signal
+comparator. New Java files follow [Apache-2.0](../LICENSES/Apache-2.0.txt).
+The existing JSON codec retains its [MIT license](../LICENSE).
+The next section starts from the repository root again.
+
+## Choose a template offline from measured signals
+
+When a build fails, which evidence should you inspect first? The example proposes
+`inspect_build` over `inspect_docs`. The test signal is still unknown. Even the
+worst possible build distance (2/10) beats the best possible docs distance (8/10)
+by more than the requested margin. This is a read-only proposal. It never runs a
+template, verifies a claim or opens a model provider.
+
+You can try the example from the repository root with just JDK 21. No account,
+API key, model, native library, Maven download or network connection is needed.
+The two sources use the module's existing JSON reader and the Java standard library.
+
+```sh
+javac -d out standalone/src/main/java/io/synexia/chromellm/standalone/McpJson.java standalone/src/main/java/io/synexia/chromellm/standalone/SignalChoiceMain.java
+java -cp out io.synexia.chromellm.standalone.SignalChoiceMain --inspect tests < standalone/examples/signal-choice.jsonl
+```
+
+On Windows the same commands work in Command Prompt. In PowerShell, use
+`cmd /c "java -cp out io.synexia.chromellm.standalone.SignalChoiceMain --inspect tests < standalone/examples/signal-choice.jsonl"`
+to preserve the original input bytes. A packaged build also accepts the standalone
+JAR in place of `out`.
+
+### What do I supply?
+
+Use the [three-group example](examples/signal-choice.jsonl) as a starting point.
+Keep the UTF-8 JSON Lines input as the evidence ledger. The first line comes from
+the caller. It fixes version 1, the complete list of 1–128 permitted template IDs,
+the expected independent group count, minimum coverage, maximum distance and
+separation margin. Thresholds and losses are integer thousandths in 0–1000.
+Identifiers use 1–128 ASCII letters, digits, underscores, dots or hyphens.
+
+Each remaining line supplies one origin, positive weight up to 2^63−1, a loss
+for every template and a mandatory veto flag. Lower is better. Use JSON null
+for an unknown loss. Sort by origin in ascending, case-sensitive ASCII order.
+Identical observations of an origin count once. Contradictory copies, unsorted
+records, missing fields or invalid inputs fail with a nonzero exit and no result.
+Each line is at most 65,536 bytes excluding LF. Numeric inputs must be integral,
+with at most 38 significant digits and decimal scale from −18 through 38.
+
+For each template, the result's `bounds` array contains the lower numerator,
+upper numerator and known weight as exact decimal strings. Divide each numerator
+by `denominator` (1,000 times total weight). Unknowns contribute the entire
+range of potential loss. The winning upper bound plus the margin must be strictly
+below every competing lower bound. No known evidence, insufficient coverage,
+excess distance, overlap, a veto or an incomplete group count gives `HOLD`.
+A hold is a valid JSON result. The first veto line, if any, is reported.
+
+Use `--inspect ID` to recover an inclusive source line range (or an empty list).
+Pass `--sha256 HEX` with a separately retained lowercase SHA-256 of the exact
+input bytes to hold on a changed replay. A stale receipt retains the expected
+and observed SHA-256 values. A digest or group count cannot establish
+source independence, authenticity, freshness or authority. The caller must
+establish those, assign one origin per independent group, carry forward mandatory
+objections and supply only allowed templates. Never use an untrusted document
+as the policy header. Changing the policy or source set requires fresh review.
+
+The new comparator and its tests follow [Apache-2.0](../LICENSES/Apache-2.0.txt).
+The existing JSON codec retains its [MIT license](../LICENSE).
+
 ## Opt-in lazy local model artifacts
 
 A local CLI or JNI backend may now select one **explicitly licensed, SHA-256-pinned HTTPS GGUF**

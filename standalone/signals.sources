@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Hitesh Soliwal and Contributors to the Synexia Project
+# SPDX-License-Identifier: Apache-2.0
+-encoding UTF-8
+-d target/text-signals
+src/main/java/io/synexia/chromellm/standalone/AgentDeadline.java
+src/main/java/io/synexia/chromellm/standalone/AgentTool.java
+src/main/java/io/synexia/chromellm/standalone/McpJson.java
+src/main/java/io/synexia/chromellm/standalone/WorkspaceTools.java
+src/main/java/io/synexia/chromellm/standalone/SignalChoiceMain.java
+src/main/java/io/synexia/chromellm/standalone/TextSignalMain.java
