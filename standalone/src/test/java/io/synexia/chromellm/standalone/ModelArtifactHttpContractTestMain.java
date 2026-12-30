@@ -172,11 +172,13 @@ public final class ModelArtifactHttpContractTestMain {
         for (int i = 0; i < 5; i++) {
             TrackedStream body = new TrackedStream("redirect");
             releaseCycleBodies.add(body);
-            releaseCycle.add(response(302, Map.of("Location", List.of(ASSET.toString())), body));
+            releaseCycle.add(response(302, Map.of("Location", List.of(
+                    "https://release-assets.githubusercontent.com/asset/" + i + ".bin")), body));
         }
         ScriptedClient releaseCycleClient = new ScriptedClient(releaseCycle);
         expectIo(() -> ModelArtifactCache.fetchRelease(RELEASE, releaseCycleClient));
-        check(releaseCycleClient.requests.size() <= 4, "redirect chain is not bounded");
+        check(releaseCycleClient.requests.size() == 4 && releaseCycleClient.shutdowns.get() == 1,
+                "GitHub release chain must stop after three redirects and close the client once");
         check(releaseCycleBodies.subList(0, releaseCycleClient.requests.size()).stream().allMatch(b -> b.closed),
                 "redirect-limit refusal leaked a response");
 
