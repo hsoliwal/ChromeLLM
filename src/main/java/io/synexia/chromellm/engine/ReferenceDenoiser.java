@@ -44,16 +44,20 @@ public final class ReferenceDenoiser implements Denoiser {
             case CLASS_LABEL -> hashColor(condition.classId(), c);
             case VECTOR -> data.length == 0 ? 0f : data[c % data.length];
             case DEPTH -> {
+                if (data.length == 0) yield 0f;
                 int sx = sourceCoordinate(x, condition.width(), width);
                 int sy = sourceCoordinate(y, condition.height(), height);
                 float d = data[sy * condition.width() + sx];
                 yield d * (0.65f + 0.35f * hashColor(c + 17, c));
             }
             case IMAGE -> {
+                if (data.length == 0) yield 0f;
                 int sx = sourceCoordinate(x, condition.width(), width);
                 int sy = sourceCoordinate(y, condition.height(), height);
-                int sc = Math.min(condition.channels() - 1, c);
-                yield data[(sy * condition.width() + sx) * condition.channels() + sc];
+                // DiffusionCondition counts zero declared channels as one sample per pixel.
+                int stride = Math.max(1, condition.channels());
+                int sc = Math.min(stride - 1, c);
+                yield data[(sy * condition.width() + sx) * stride + sc];
             }
         };
     }

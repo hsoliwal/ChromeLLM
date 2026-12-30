@@ -1,11 +1,30 @@
 package io.synexia.chromellm.engine;
 
 import io.synexia.chromellm.api.DiffusionCondition;
+import io.synexia.chromellm.api.DiffusionMode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 class ReferenceDenoiserSamplingTest {
+    @Test void emptySpatialConditionsGuideTowardZeroWithoutReadingASample() {
+        var denoiser = new ReferenceDenoiser();
+        for (var condition : new DiffusionCondition[] {
+                DiffusionCondition.image(new float[0], 0, 2),
+                DiffusionCondition.image(null, 2, 0),
+                DiffusionCondition.depth(null, 0, 2),
+                DiffusionCondition.depth(new float[0], 2, 0)}) {
+            float[] actual = denoiser.predictNoise(new float[] {0.5f}, 1, 1, 1, 0, 1, condition, 10f);
+            assertArrayEquals(new float[] {0.25f}, actual);
+        }
+    }
+
+    @Test void imageWithImplicitSingleChannelUsesOneSamplePerPixel() {
+        var condition = new DiffusionCondition(DiffusionMode.IMAGE, new float[] {0.25f, 0.75f}, 2, 1, 0, -1);
+        float[] actual = new ReferenceDenoiser().predictNoise(new float[6], 2, 1, 3, 0, 1, condition, 10f);
+        assertArrayEquals(new float[] {-0.125f, -0.125f, -0.125f, -0.375f, -0.375f, -0.375f}, actual);
+    }
+
     @Test void tallAndWideImagesAndDepthMapsUseTheWholeSourceRange() {
         for (int sourceLength : new int[] {65_536, 100_003}) {
             for (boolean vertical : new boolean[] {false, true}) {
