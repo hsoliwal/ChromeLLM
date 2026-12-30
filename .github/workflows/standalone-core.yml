@@ -702,12 +702,34 @@ jobs:
                           with member.open('rb') as source, archive.open(entry, 'w') as target:
                               shutil.copyfileobj(source, target)
 
+          # Use the same strict admission as the downloaded-runtime verifier.
+          def strict_properties(contents, description):
+              """Read the flat package identity format; ambiguous keys are not admissible."""
+              if len(contents) > 64 * 1024:
+                  raise AssertionError(description + " exceeds the metadata bound")
+              result = {}
+              for line in contents.decode("utf-8").splitlines():
+                  if not line or line.startswith("#"):
+                      continue
+                  if "=" not in line:
+                      raise AssertionError("Malformed " + description)
+                  key, value = line.split("=", 1)
+                  if not key or key != key.strip() or key in result or not value or value != value.strip():
+                      raise AssertionError("Ambiguous " + description + " key: " + key)
+                  result[key] = value
+              return result
+
+          platforms = ('linux-x86_64', 'windows-x86_64', 'macos-aarch64')
+          bundles = {platform: Path('bundles') / ('chromellm-native-' + platform) for platform in platforms}
+          metadata = {
+              platform: strict_properties((bundle / 'runtime.properties').read_bytes(), platform + ' runtime.properties')
+              for platform, bundle in bundles.items()
+          }
           release = Path('release')
           release.mkdir()
           manifest = []
-          for platform in ('linux-x86_64', 'windows-x86_64', 'macos-aarch64'):
-              bundle = Path('bundles') / ('chromellm-native-' + platform)
-              values = dict(line.split('=', 1) for line in (bundle / 'runtime.properties').read_text().splitlines() if '=' in line)
+          for platform, bundle in bundles.items():
+              values = metadata[platform]
               if values['chromellm.commit'] != os.environ['GITHUB_SHA']:
                   raise SystemExit('Runtime belongs to another source revision')
               library = bundle / values['file']
