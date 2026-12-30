@@ -10,6 +10,64 @@ For optional analysis around a project build, use the reusable
 [pre-build and post-build GitHub Action](BUILD_AI_ACTION.md). It invokes this
 same Java CLI, records advice separately, and preserves the actual build result.
 
+## Choose a template offline from measured signals
+
+When a build fails, which evidence should you inspect first? The example proposes
+`inspect_build` over `inspect_docs`. The test signal is still unknown. Even the
+worst possible build distance (2/10) beats the best possible docs distance (8/10)
+by more than the requested margin. This is a read-only proposal. It never runs a
+template, verifies a claim or opens a model provider.
+
+You can try the example from the repository root with just JDK 21. No account,
+API key, model, native library, Maven download or network connection is needed.
+The two sources use the module's existing JSON reader and the Java standard library.
+
+```sh
+javac -d out standalone/src/main/java/io/synexia/chromellm/standalone/McpJson.java standalone/src/main/java/io/synexia/chromellm/standalone/SignalChoiceMain.java
+java -cp out io.synexia.chromellm.standalone.SignalChoiceMain --inspect tests < standalone/examples/signal-choice.jsonl
+```
+
+On Windows the same commands work in Command Prompt. In PowerShell, use
+`cmd /c "java -cp out io.synexia.chromellm.standalone.SignalChoiceMain --inspect tests < standalone/examples/signal-choice.jsonl"`
+to preserve the original input bytes. A packaged build also accepts the standalone
+JAR in place of `out`.
+
+### What do I supply?
+
+Use the [three-group example](examples/signal-choice.jsonl) as a starting point.
+Keep the UTF-8 JSON Lines input as the evidence ledger. The first line comes from
+the caller. It fixes version 1, the complete list of 1–128 permitted template IDs,
+the expected independent group count, minimum coverage, maximum distance and
+separation margin. Thresholds and losses are integer thousandths in 0–1000.
+Identifiers use 1–128 ASCII letters, digits, underscores, dots or hyphens.
+
+Each remaining line supplies one origin, positive weight up to 2^63−1, a loss
+for every template and a mandatory veto flag. Lower is better. Use JSON null
+for an unknown loss. Sort by origin in ascending, case-sensitive ASCII order.
+Identical observations of an origin count once. Contradictory copies, unsorted
+records, missing fields or invalid inputs fail with a nonzero exit and no result.
+Each line is at most 65,536 bytes excluding LF. Numeric inputs must be integral,
+with at most 38 significant digits and decimal scale from −18 through 38.
+
+For each template, the result's `bounds` array contains the lower numerator,
+upper numerator and known weight as exact decimal strings. Divide each numerator
+by `denominator` (1,000 times total weight). Unknowns contribute the entire
+range of potential loss. The winning upper bound plus the margin must be strictly
+below every competing lower bound. No known evidence, insufficient coverage,
+excess distance, overlap, a veto or an incomplete group count gives `HOLD`.
+A hold is a valid JSON result. The first veto line, if any, is reported.
+
+Use `--inspect ID` to recover an inclusive source line range (or an empty list).
+Pass `--sha256 HEX` with a separately retained lowercase SHA-256 of the exact
+input bytes to hold on a changed replay. A digest or group count cannot establish
+source independence, authenticity, freshness or authority. The caller must
+establish those, assign one origin per independent group, carry forward mandatory
+objections and supply only allowed templates. Never use an untrusted document
+as the policy header. Changing the policy or source set requires fresh review.
+
+The new comparator and its tests follow [Apache-2.0](../LICENSES/Apache-2.0.txt).
+The existing JSON codec retains its [MIT license](../LICENSE).
+
 ## Opt-in lazy local model artifacts
 
 A local CLI or JNI backend may now select one **explicitly licensed, SHA-256-pinned HTTPS GGUF**

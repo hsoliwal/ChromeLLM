@@ -1,0 +1,4 @@
+{"version":1,"templates":["inspect_build","inspect_docs"],"groups":3,"coverage":700,"maximum":500,"margin":50}
+{"origin":"compiler","weight":8,"loss":{"inspect_build":0,"inspect_docs":1000},"veto":false}
+{"origin":"docs","weight":1,"loss":{"inspect_build":1000,"inspect_docs":0},"veto":false}
+{"origin":"tests","weight":1,"loss":{"inspect_build":null,"inspect_docs":null},"veto":false}
