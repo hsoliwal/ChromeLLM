@@ -2,10 +2,11 @@
 
 ChromeLLM runs Java 21 inference through a local llama.cpp CLI or JNI library, or through the hosted Gemini API. It ships no browser provider, ChromeML runner or chat bridge. See [third-party attribution](THIRD_PARTY.md) for the removal history.
 
-- [Choose a review task from local text files](standalone/README.md#choose-a-review-task-from-text-files) with JDK 21. The offline command suggests a task and lists the matching lines without opening a model or network connection.
 - [standalone/](standalone/README.md) is a separately built JDK-only Java 21 module using `java.base` and `java.net.http`. Select local llama.cpp through CLI/JNI, **Gemini 4 Hydrogen through the Gemini API**. Native inference can explicitly select the existing **Dawn/WebGPU provider in llama.cpp**.
 - `src/main/java/io/synexia/chromellm/` owns separate diffusion/GPU/vision/video/media functionality; the diffusion CLI no longer calls Chrome.
 - `native/` and the root CMake build contain media JNI adapters; `standalone/native/` contains the independent llama.cpp JNI library with a test-only synthetic backend.
+
+[Choose a review task from local text files](standalone/README.md#choose-a-review-task-from-text-files) using inline phrases or a saved rules file. This JDK 21 command suggests a task and shows the matching lines offline.
 
 Run `mvn -f standalone/pom.xml verify` with JDK 21 and Maven to compile the module and run its local-process, loopback HTTP, protocol and provider-selection contract tests. These tests require no API key or downloaded model.
 

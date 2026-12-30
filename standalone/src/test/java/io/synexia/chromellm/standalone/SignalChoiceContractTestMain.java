@@ -58,6 +58,9 @@ public final class SignalChoiceContractTestMain {
         String digest = (String) result.get("sha256");
         check(result.equals(run(input, "--sha256", digest)), "exact replay");
         hold(input.replace("\n", "\r\n"), "STALE_INPUT", "--sha256", digest);
+        var stale = run(input, "--sha256", "0".repeat(64));
+        check("0".repeat(64).equals(stale.get("expectedSha256")) && stale.get("sha256").equals(digest)
+                && !stale.containsKey("bounds") && !result.containsKey("expectedSha256"), "stale evidence");
         var copied = run(POLICY + left + left + right, "--inspect", "left");
         check(result.get("bounds").equals(copied.get("bounds")), "copy does not vote twice");
         check(copied.get("sourceLines").equals(List.of(2L, 3L)), "source range");

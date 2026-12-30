@@ -151,6 +151,7 @@ final class SignalChoiceMain {
             else if (firstVeto != 0) hold = "MANDATORY_HOLD";
             var result = new LinkedHashMap<String, Object>();
             result.put("sha256", sha);
+            if ("STALE_INPUT".equals(hold)) result.put("expectedSha256", expected);
             result.put("groups", groups);
             result.put("occurrences", occurrences);
             result.put("totalWeight", total.toString());

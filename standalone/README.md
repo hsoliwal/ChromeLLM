@@ -41,6 +41,41 @@ the original file. File numbers follow command-line order starting at 1.
 Results include source hashes and line numbers. They omit filenames, matching
 text and excerpts. The human-readable input stays with you.
 
+### Can I reuse the same rules without retyping them?
+
+Yes. A saved rule file holds a version, an array of ID and phrase pairs, and
+an optional hold phrase. It carries no sources, weights, decisions or replay
+digest. Start with [the sample](examples/signal-rules.json). From `standalone`
+after compiling, run the following.
+
+```sh
+java "@signals.args" --rules examples/signal-rules.json -- examples/failed-build.txt
+java "@signals.args" --ledger --rules examples/signal-rules.json -- examples/failed-build.txt
+```
+
+The first command proposes `build`. Both commands use the same matcher and
+comparator as the inline form. To create a portable profile, redirect UTF-8
+output in Command Prompt or a POSIX shell to a new filename.
+
+```sh
+java "@signals.args" --export-rules --veto "Compilation failed" "build=BUILD FAILURE" "docs=broken link" > saved-rules.json
+java "@signals.args" --rules saved-rules.json -- examples/failed-build.txt
+```
+
+The second command holds on line 3. The file uses schema
+`unique-literal-majority-v1`. Use a single UTF-8 JSON object with exactly the
+three fields shown in the sample. Use `null` for an absent veto. Each pair
+is an array of two strings. The 64 KiB limit includes whitespace. Portable
+phrases must fit on one line. The direct CLI still accepts multiline terms.
+Duplicate fields, unknown versions, invalid characters and unrecognized
+fields are rejected. Keep sensitive phrases private.
+
+Supply either a rule file or inline terms. Overrides are refused. Use
+`--export-rules` as the first argument with inline terms only. It emits
+the profile to standard output without opening any source files. A saved
+profile contains data only. It cannot select a command, filename or output
+location.
+
 ### How are files counted?
 
 - Put 2 to 32 distinct `ID=literal` pairs before `--`. Only these IDs are eligible.
@@ -66,7 +101,9 @@ text and excerpts. The human-readable input stays with you.
 
 Keep the original files, arguments and the result's top-level `sha256`.
 Run the same command with `--sha256 HEX` before the terms. Changed policy or
-input bytes cause `STALE_INPUT`. Reordering terms or files preserves the ledger
+input bytes cause `STALE_INPUT`. A stale report includes `expectedSha256` and
+the observed `sha256`. A matching pin keeps the original result unchanged.
+Reordering terms or files preserves the ledger
 hash. Duplicate copies change the occurrence record while preserving the vote.
 
 Use `--ledger` instead of `--sha256` to print the generated JSON Lines input
@@ -132,7 +169,8 @@ A hold is a valid JSON result. The first veto line, if any, is reported.
 
 Use `--inspect ID` to recover an inclusive source line range (or an empty list).
 Pass `--sha256 HEX` with a separately retained lowercase SHA-256 of the exact
-input bytes to hold on a changed replay. A digest or group count cannot establish
+input bytes to hold on a changed replay. A stale receipt retains the expected
+and observed SHA-256 values. A digest or group count cannot establish
 source independence, authenticity, freshness or authority. The caller must
 establish those, assign one origin per independent group, carry forward mandatory
 objections and supply only allowed templates. Never use an untrusted document

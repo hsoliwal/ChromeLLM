@@ -41,6 +41,7 @@ public final class TextSignalContractTestMain {
         Path dir = Files.createTempDirectory("signals ");
         try {
             checkFiles(dir);
+            checkRules(dir);
         } finally {
             try (var files = Files.list(dir)) {
                 for (Path file : files.toList()) Files.delete(file);
@@ -48,6 +49,68 @@ public final class TextSignalContractTestMain {
             Files.delete(dir);
         }
         System.out.println("Text signal checks passed: " + checks);
+    }
+
+    private static void checkRules(Path dir) throws Exception {
+        Path rules = dir.resolve("shared rules.json");
+        String source = Files.writeString(dir.resolve("example"), "BUILD FAILURE\nSTOP").toString();
+        String path = rules.toString();
+        String export = new String(TextSignalMain.run("--export-rules", B, A), StandardCharsets.UTF_8);
+        String sample = "{\"rule\":\"unique-literal-majority-v1\",\"pairs\":[[\"build\",\"BUILD FAILURE\"],"
+                + "[\"docs\",\"broken link\"]],\"veto\":null}";
+        require(export.equals(sample + "\n"), "stable rule exchange");
+        Files.writeString(rules, export);
+        require(run("--rules", path, "--", source).equals(run(A, B, "--", source)), "shared rules");
+        require(Arrays.equals(TextSignalMain.run("--ledger", "--rules", path, "--", source),
+                TextSignalMain.run("--ledger", B, A, "--", source)), "same ledger");
+        String sha = (String) run(A, B, "--", source).get("sha256");
+        require(run("--rules", path, "--sha256", sha, "--", source).equals(run(A, B, "--", source)),
+                "successful replay remains identical");
+        Files.write(rules, TextSignalMain.run("--export-rules", "--veto", "STOP", A, B));
+        var veto = run("--rules", path, "--", source);
+        require("MANDATORY_HOLD".equals(veto.get("reason")), "saved veto");
+        var stale = run("--sha256", sha, "--rules", path, "--", source);
+        require("STALE_INPUT".equals(stale.get("reason")) && sha.equals(stale.get("expectedSha256"))
+                && !sha.equals(stale.get("sha256")) && stale.get("selected") == null, "stale veto receipt");
+        require(!veto.toString().contains("STOP") && !veto.toString().contains(path), "redacted report");
+        String special = "2=💡:\"=\\🔎";
+        Files.write(rules, TextSignalMain.run("--export-rules", "10=ten", special, "__proto__=STOP"));
+        require(run("--rules", path, "--", source).equals(run("10=ten", special, "__proto__=STOP", "--", source)),
+                "numeric and special IDs");
+        reject("--rules", path, A, "--", source);
+        reject(A, "--rules", path, "--", source);
+        reject("--rules", path, "--veto", "STOP", "--", source);
+        reject("--veto", "STOP", "--rules", path, "--", source);
+        reject("--rules", path, "--rules", path, "--", source);
+        reject("--ledger", "--sha256", sha, "--rules", path, "--", source);
+        reject("--rules", path, "--");
+        reject("--rules", dir.toString(), "--", source);
+        reject("--rules", dir.resolve("missing").toString(), "--", source);
+        reject("--export-rules", A, B, "--", source);
+        reject("--export-rules", "--ledger", A, B);
+        reject("--export-rules", "--sha256", sha, A, B);
+        reject("--export-rules", "--rules", path);
+        reject("--export-rules", A, "docs=two\nlines");
+        reject("--export-rules", "--veto", "stop\rnow", A, B);
+        require(run(A, "docs=two\nlines", "--", source).get("selected").equals("build"), "legacy multiline CLI");
+        for (String invalid : List.of(
+                sample.replace("v1", "v2"), sample.replace("null", "false"), sample.replace("null", "\"--bad\""),
+                sample.replace("null", "\"\""), sample.replace("null", "\"one\\ntwo\""),
+                sample.replace("null", "\"STOP\",\"veto\":null"),
+                sample.replace("null", "null,\"\\u0076eto\":\"x\""), sample.replace("null", "null,\"other\":1"),
+                sample.replace(",\"veto\":null", ""), sample.replace("docs", "build"),
+                sample.replace("docs", "-docs"), sample.replace("docs", "a=b"),
+                sample.replace("broken link", "BUILD FAILURE"), sample.replace("broken link", " "),
+                sample.replace("broken link", "one\\rtwo"), sample.replace("[\"docs\",\"broken link\"]", "[true,1]"),
+                sample.replace("[\"docs\",\"broken link\"]", "[\"docs\"]"), "[]", "{}",
+                sample + " ".repeat(65537), sample + "{}")) {
+            Files.writeString(rules, invalid);
+            reject("--rules", path, "--", source);
+        }
+        Files.write(rules, new byte[]{(byte) 0xff});
+        reject("--rules", path, "--", source);
+        Files.writeString(rules, sample + " ".repeat(65536 - sample.length()));
+        require("build".equals(run("--rules", path, "--", source).get("selected")), "64 KiB boundary");
     }
 
     private static void checkFiles(Path dir) throws Exception {

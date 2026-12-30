@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeoutException;
 
@@ -33,6 +34,8 @@ final class TextSignalMain {
     public static void main(String[] args) throws IOException, InterruptedException, TimeoutException {
         if (args.length == 1 && "--help".equals(args[0])) {
             System.out.println("TextSignalMain [--ledger | --sha256 HEX] [--veto TEXT] ID=TEXT ID=TEXT ... -- FILE ...");
+            System.out.println("TextSignalMain [--ledger | --sha256 HEX] --rules FILE -- FILE ...");
+            System.out.println("TextSignalMain --export-rules [--veto TEXT] ID=TEXT ID=TEXT ...");
             System.out.println("Use distinct case-sensitive literals. Only a strict majority can select an ID.");
             System.out.println("Example from standalone: java @signals.args \"build=BUILD FAILURE\" \"docs=broken link\" -- examples/failed-build.txt");
             return;
@@ -42,61 +45,110 @@ final class TextSignalMain {
         if (System.out.checkError()) throw new IOException("output failed");
     }
 
-    private record Options(TreeMap<String, String> terms, String veto, String expected, boolean ledger,
-                           List<String> files) {
-        static Options parse(String[] args) throws IOException {
-            var terms = new TreeMap<String, String>();
-            String veto = null;
-            String expected = null;
-            boolean ledger = false;
-            int i = 0;
-            for (; i < args.length && !"--".equals(args[i]); i++) {
-                String arg = args[i];
-                if ("--ledger".equals(arg) && !ledger) {
-                    ledger = true;
-                } else if ("--sha256".equals(arg) && expected == null && i + 1 < args.length) {
-                    expected = args[++i];
-                    if (!expected.matches("[0-9a-f]{64}")) throw usage();
-                } else if ("--veto".equals(arg) && veto == null && i + 1 < args.length) {
-                    veto = literal(args[++i]);
-                    if (veto.startsWith("--")) throw usage();
-                } else {
-                    int split = arg.indexOf('=');
-                    if (arg.startsWith("-") || split < 1 || terms.size() == 32) throw usage();
-                    String name = arg.substring(0, split);
-                    String term = literal(arg.substring(split + 1));
-                    if (!name.matches("[A-Za-z0-9_.-]{1,128}") || terms.containsValue(term)
-                            || terms.putIfAbsent(name, term) != null) throw usage();
-                }
+    private static final String RULE = "unique-literal-majority-v1";
+
+    private record Rules(TreeMap<String, String> terms, String veto) {
+        private static void add(TreeMap<String, String> terms, String id, String value) throws IOException {
+            if (terms.size() == 32 || !id.matches("[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}")
+                    || terms.containsValue(value) || terms.putIfAbsent(id, value) != null) throw usage();
+        }
+
+        private static String literal(Object raw, boolean singleLine) throws IOException {
+            if (!(raw instanceof String s) || s.isBlank() || s.length() > 256 || s.indexOf('\0') >= 0
+                    || singleLine && (s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0)
+                    || !StandardCharsets.UTF_8.newEncoder().canEncode(s)) throw usage();
+            return s;
+        }
+
+        private static String vetoTerm(Object raw, boolean singleLine) throws IOException {
+            String text = literal(raw, singleLine);
+            if (text.startsWith("--")) throw usage();
+            return text;
+        }
+
+        /** One bounded UTF-8 object. The existing codec rejects duplicate keys, including escaped aliases. */
+        static Rules load(String file) throws IOException {
+            byte[] bytes = read(file, LINE_LIMIT, "rules file");
+            String raw = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+            if (!(McpJson.parse(raw) instanceof Map<?, ?> data)
+                    || !data.keySet().equals(Set.of("rule", "pairs", "veto")) || !RULE.equals(data.get("rule"))
+                    || !(data.get("pairs") instanceof List<?> pairs) || pairs.size() < 2 || pairs.size() > 32) {
+                throw usage();
             }
-            if (terms.size() < 2 || args.length - i < 2 || args.length - i > 129
-                    || (ledger && expected != null)) throw usage();
-            return new Options(terms, veto, expected, ledger, List.copyOf(Arrays.asList(args).subList(i + 1, args.length)));
+            var terms = new TreeMap<String, String>();
+            for (Object item : pairs) {
+                if (!(item instanceof List<?> pair) || pair.size() != 2 || !(pair.get(0) instanceof String id)) {
+                    throw usage();
+                }
+                add(terms, id, literal(pair.get(1), true));
+            }
+            Object stop = data.get("veto");
+            return new Rules(terms, stop == null ? null : vetoTerm(stop, true));
         }
 
-        private static String literal(String value) throws IOException {
-            if (value.isBlank() || value.length() > 256 || value.indexOf('\0') >= 0
-                    || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) throw usage();
-            return value;
-        }
-
-        private static IOException usage() {
-            return new IOException("expected [--ledger | --sha256 HEX] [--veto TEXT] ID=TEXT ID=TEXT ... -- FILE ...");
+        byte[] encode() throws IOException {
+            var data = new LinkedHashMap<String, Object>();
+            data.put("rule", RULE);
+            data.put("pairs", terms.entrySet().stream().map(e -> List.of(e.getKey(), e.getValue())).toList());
+            data.put("veto", veto);
+            return (McpJson.encode(data, LINE_LIMIT - 1) + "\n").getBytes(StandardCharsets.UTF_8);
         }
 
         String policyHash() throws IOException {
             var policy = new LinkedHashMap<String, Object>();
-            policy.put("rule", "unique-literal-majority-v1");
+            policy.put("rule", RULE);
             policy.put("terms", terms);
             policy.put("veto", veto);
             return hash(McpJson.encode(policy, LINE_LIMIT).getBytes(StandardCharsets.UTF_8));
         }
     }
 
+    private static IOException usage() {
+        return new IOException("expected [--ledger | --sha256 HEX] (--rules FILE | [--veto TEXT] ID=TEXT ID=TEXT ...) -- FILE ..."
+                + " or --export-rules [--veto TEXT] ID=TEXT ID=TEXT ...");
+    }
+
+    private record Options(Rules rules, String expected, boolean ledger, boolean export, List<String> files) {
+        static Options parse(String[] args) throws IOException {
+            var terms = new TreeMap<String, String>();
+            String veto = null;
+            String profile = null;
+            String expected = null;
+            boolean ledger = false;
+            boolean export = args.length > 0 && "--export-rules".equals(args[0]);
+            int i = export ? 1 : 0;
+            for (; i < args.length && !"--".equals(args[i]); i++) {
+                String arg = args[i];
+                if ("--ledger".equals(arg) && !ledger && !export) {
+                    ledger = true;
+                } else if ("--sha256".equals(arg) && expected == null && !export && i + 1 < args.length) {
+                    expected = args[++i];
+                    if (!expected.matches("[0-9a-f]{64}")) throw usage();
+                } else if ("--rules".equals(arg) && profile == null && !export && i + 1 < args.length) {
+                    profile = args[++i];
+                } else if ("--veto".equals(arg) && veto == null && i + 1 < args.length) {
+                    veto = Rules.vetoTerm(args[++i], export);
+                } else {
+                    int split = arg.indexOf('=');
+                    if (split < 1) throw usage();
+                    Rules.add(terms, arg.substring(0, split), Rules.literal(arg.substring(split + 1), export));
+                }
+            }
+            if (profile == null ? terms.size() < 2 : !terms.isEmpty() || veto != null) throw usage();
+            if (export) {
+                if (i != args.length) throw usage();
+                return new Options(new Rules(terms, veto), null, false, true, List.of());
+            }
+            if (args.length - i < 2 || args.length - i > 129 || ledger && expected != null) throw usage();
+            Rules rules = profile == null ? new Rules(terms, veto) : Rules.load(profile);
+            return new Options(rules, expected, ledger, false, List.copyOf(Arrays.asList(args).subList(i + 1, args.length)));
+        }
+    }
+
     private record Observation(String origin, Map<String, Integer> lines, int vetoLine) {
         Map<String, Object> signal(Options options) {
             var losses = new TreeMap<String, Integer>();
-            for (String id : options.terms().keySet()) {
+            for (String id : options.rules().terms().keySet()) {
                 if (lines.size() != 1) losses.put(id, null);
                 else losses.put(id, lines.containsKey(id) ? 0 : 1000);
             }
@@ -111,15 +163,16 @@ final class TextSignalMain {
 
     static byte[] run(String... args) throws IOException, InterruptedException, TimeoutException {
         Options options = Options.parse(args);
+        if (options.export()) return options.rules().encode();
         var deadline = AgentDeadline.start(Duration.ofMinutes(1));
-        String policy = options.policyHash();
+        String policy = options.rules().policyHash();
         var groups = new TreeMap<String, Observation>();
         var occurrences = new TreeMap<String, Integer>();
         var evidence = new ArrayList<Map<String, Object>>();
         int remaining = TOTAL_LIMIT;
         for (String path : options.files()) {
             deadline.check();
-            byte[] bytes = read(path, Math.min(remaining, FILE_LIMIT), evidence.size() + 1);
+            byte[] bytes = read(path, Math.min(remaining, FILE_LIMIT), "file " + (evidence.size() + 1));
             remaining -= bytes.length;
             String digest = hash(bytes);
             Observation observation = groups.get(digest);
@@ -146,7 +199,7 @@ final class TextSignalMain {
         return (McpJson.encode(result, 2 * FILE_LIMIT) + "\n").getBytes(StandardCharsets.UTF_8);
     }
 
-    private static byte[] read(String file, int limit, int ordinal) throws IOException {
+    private static byte[] read(String file, int limit, String label) throws IOException {
         try {
             Path path = Path.of(file);
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException();
@@ -155,9 +208,9 @@ final class TextSignalMain {
                 if (bytes.length <= limit) return bytes;
             }
         } catch (IOException | IllegalArgumentException failure) {
-            throw new IOException("cannot read regular file " + ordinal);
+            throw new IOException("cannot read regular " + label);
         }
-        throw new IOException("input byte limit exceeded at file " + ordinal);
+        throw new IOException("input byte limit exceeded at " + label);
     }
 
     private static Observation measure(Options options, String policy, String digest, byte[] bytes,
@@ -166,11 +219,11 @@ final class TextSignalMain {
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         if (text.indexOf('\0') >= 0) throw new IOException("binary input");
         var lines = new TreeMap<String, Integer>();
-        for (var entry : options.terms().entrySet()) {
+        for (var entry : options.rules().terms().entrySet()) {
             int line = WorkspaceTools.firstLiteralLine(text, entry.getValue(), deadline);
             if (line != 0) lines.put(entry.getKey(), line);
         }
-        int veto = options.veto() == null ? 0 : WorkspaceTools.firstLiteralLine(text, options.veto(), deadline);
+        int veto = options.rules().veto() == null ? 0 : WorkspaceTools.firstLiteralLine(text, options.rules().veto(), deadline);
         return new Observation(hash((policy + ":" + digest).getBytes(StandardCharsets.US_ASCII)), lines, veto);
     }
 
@@ -179,7 +232,7 @@ final class TextSignalMain {
                                   Map<String, Integer> occurrences) throws IOException {
         var header = new LinkedHashMap<String, Object>();
         header.put("version", 1);
-        header.put("templates", List.copyOf(options.terms().keySet()));
+        header.put("templates", List.copyOf(options.rules().terms().keySet()));
         header.put("groups", groups.size());
         header.put("coverage", 500);
         header.put("maximum", 499);
