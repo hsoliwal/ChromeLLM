@@ -5,9 +5,12 @@ import java.util.Map;
 
 public record DiffusionResult(int width, int height, int channels, float[] pixels, long seed, Map<String,String> metadata) {
     public DiffusionResult {
+        if (width < 0 || height < 0 || channels < 0) {
+            throw new IllegalArgumentException("dimensions must be non-negative");
+        }
         pixels = Arrays.copyOf(pixels, pixels.length);
         metadata = Map.copyOf(metadata);
-        if (pixels.length != width * height * channels) {
+        if (pixels.length != DiffusionRequest.checkedSampleCount(width, height, channels)) {
             throw new IllegalArgumentException("pixel buffer does not match dimensions");
         }
     }
