@@ -7,6 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DiffusionShapeTest {
+    @Test void rejectsNegativeAxesEvenWhenTheirProductMatches() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new DiffusionResult(-1, -1, 3, new float[3], 47L, Map.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new DiffusionResult(1, 0, -1, new float[0], 47L, Map.of()));
+        assertDoesNotThrow(() -> new DiffusionResult(1, 0, 3, new float[0], 47L, Map.of()));
+    }
+
     @Test void rejectsOverflowBeforeSampling() {
         assertThrows(IllegalArgumentException.class,
                 () -> DiffusionRequest.standard(65_536, 65_536, 42L));
