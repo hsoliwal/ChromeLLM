@@ -48,6 +48,12 @@ public final class ProviderSelectionContractTestMain {
                 Map.of("CHROMELLM_GEMINI_KEY", "test-key"))) {
             check(backend.id().equals("gemini-api:gemini-4-hydrogen"));
         }
+        try (ModelBackend backend = StandaloneMain.backend(Map.of(
+                "--backend", "gemini", "--api-key-env", "CHROMELLM_GEMINI_KEY",
+                "--thinking-level", "xhigh", "--model", "gemini-4-neon"),
+                Map.of("CHROMELLM_GEMINI_KEY", "test-key"))) {
+            check(backend.id().equals("gemini-api:gemini-4-neon"));
+        }
         for (String option : new String[] {"--llama-bin", "--jni-lib", "--context-tokens",
                 "--threads", "--gpu-layers", "--compute-backend", "--device-backend", "--device",
                 "--tier", "--fast-model", "--reasoning-model", "--frontier-model",

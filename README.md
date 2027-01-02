@@ -2,7 +2,7 @@
 
 ChromeLLM runs Java 21 inference through a local llama.cpp CLI or JNI library, or through the hosted Gemini API. It ships no browser provider, ChromeML runner or chat bridge. See [third-party attribution](THIRD_PARTY.md) for the removal history.
 
-- [standalone/](standalone/README.md) is a separately built JDK-only Java 21 module using `java.base` and `java.net.http`. Select local llama.cpp through CLI/JNI, **Gemini 4 Hydrogen through the Gemini API**. Native inference can explicitly select the existing **Dawn/WebGPU provider in llama.cpp**.
+- [standalone/](standalone/README.md) is a separately built JDK-only Java 21 module using `java.base` and `java.net.http`. Select local llama.cpp through CLI/JNI, or the hosted Gemini API (**Gemini 4 Hydrogen remains the default; Gemini 4 Neon can be selected explicitly**). Native inference can explicitly select the existing **Dawn/WebGPU provider in llama.cpp**.
 - `src/main/java/io/synexia/chromellm/` owns separate diffusion/GPU/vision/video/media functionality; the diffusion CLI no longer calls Chrome.
 - `native/` and the root CMake build contain media JNI adapters; `standalone/native/` contains the independent llama.cpp JNI library with a test-only synthetic backend.
 
@@ -32,6 +32,20 @@ a browser. The ordinary Maven build remains unchanged. See
 | `--backend jni` | Local in-process llama.cpp | JNI library and licensed GGUF model |
 | `--backend jni --compute-backend webgpu` | Local llama.cpp with its Dawn/WebGPU provider | WebGPU-enabled native build and positive `--gpu-layers` |
 | `--backend gemini` | Hosted Gemini API, default `gemini-4-hydrogen` | `GEMINI_API_KEY` environment variable |
+
+To explicitly select Gemini 4 Neon (hosted API; no local model weights are downloaded):
+
+```sh
+java --module-path standalone/target/chromellm-standalone-0.1.0-SNAPSHOT.jar \
+  --module io.synexia.chromellm.standalone/io.synexia.chromellm.standalone.StandaloneMain \
+  --backend gemini --model gemini-4-neon --thinking-level xhigh \
+  --prompt-file /path/to/request.txt
+```
+
+Set `GEMINI_API_KEY` in the process environment first. Omitting `--model` retains the existing
+`gemini-4-hydrogen` default. Google currently documents Neon access as limited to verified enterprise
+customers in supported regions; confirm your project's entitlement/region before using this route.
+The tests verify local selection and request construction, not account access or a live Neon response.
 
 For Hydrogen, after setting `GEMINI_API_KEY` in the process environment:
 
