@@ -703,12 +703,53 @@ jobs:
           import os
           from pathlib import Path
           import shutil
+          import zipfile
+
+          def write_runtime_zip(output, bundle):
+              with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                  members = sorted(path.relative_to(bundle).as_posix() for path in bundle.rglob('*'))
+                  for name in members:
+                      member = bundle / name
+                      if not (member.is_dir() or member.is_file()):
+                          continue
+                      entry = zipfile.ZipInfo.from_file(member, name, strict_timestamps=False)
+                      # Keep file modes and normalize the extraction-time ZIP timestamp.
+                      entry.date_time = (1980, 1, 1, 0, 0, 0)
+                      if entry.is_dir():
+                          archive.writestr(entry, b'')
+                      else:
+                          entry.compress_type = zipfile.ZIP_DEFLATED
+                          with member.open('rb') as source, archive.open(entry, 'w') as target:
+                              shutil.copyfileobj(source, target)
+
+          # Use the same strict admission as the downloaded-runtime verifier.
+          def strict_properties(contents, description):
+              """Read the flat package identity format; ambiguous keys are not admissible."""
+              if len(contents) > 64 * 1024:
+                  raise AssertionError(description + " exceeds the metadata bound")
+              result = {}
+              for line in contents.decode("utf-8").splitlines():
+                  if not line or line.startswith("#"):
+                      continue
+                  if "=" not in line:
+                      raise AssertionError("Malformed " + description)
+                  key, value = line.split("=", 1)
+                  if not key or key != key.strip() or key in result or not value or value != value.strip():
+                      raise AssertionError("Ambiguous " + description + " key: " + key)
+                  result[key] = value
+              return result
+
+          platforms = ('linux-x86_64', 'windows-x86_64', 'macos-aarch64')
+          bundles = {platform: Path('bundles') / ('chromellm-native-' + platform) for platform in platforms}
+          metadata = {
+              platform: strict_properties((bundle / 'runtime.properties').read_bytes(), platform + ' runtime.properties')
+              for platform, bundle in bundles.items()
+          }
           release = Path('release')
           release.mkdir()
           manifest = []
-          for platform in ('linux-x86_64', 'windows-x86_64', 'macos-aarch64'):
-              bundle = Path('bundles') / ('chromellm-native-' + platform)
-              values = dict(line.split('=', 1) for line in (bundle / 'runtime.properties').read_text().splitlines() if '=' in line)
+          for platform, bundle in bundles.items():
+              values = metadata[platform]
               if values['chromellm.commit'] != os.environ['GITHUB_SHA']:
                   raise SystemExit('Runtime belongs to another source revision')
               library = bundle / values['file']
@@ -716,7 +757,7 @@ jobs:
                   raise SystemExit('Downloaded native artifact identity mismatch')
               asset = 'chromellm-cpu-' + platform + library.suffix
               shutil.copy2(library, release / asset)
-              shutil.make_archive(str(release / ('chromellm-cpu-' + platform)), 'zip', bundle)
+              write_runtime_zip(release / ('chromellm-cpu-' + platform + '.zip'), bundle)
               prefix = 'native.' + platform + '.'
               manifest.extend([prefix + 'file=' + asset, prefix + 'sha256=' + values['sha256'],
                                prefix + 'bytes=' + values['bytes']])
