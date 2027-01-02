@@ -300,7 +300,7 @@ public final class LlamaCppCliBackend implements ModelBackend {
     /**
      * The model's reply from raw stdout: ANSI escapes removed, CRLF normalised, everything up to and including
      * the chat CLI's echoed prompt ("> " + prompt) dropped, and llama.cpp's trailing "[end of text]" removed.
-     * Output without an echo (llama-completion) keeps all of its text.
+     * Unframed llama-completion output retains any quotation of the prompt.
      */
     static String reply(String raw, String prompt) {
         return reply(raw, prompt, false);
@@ -317,7 +317,9 @@ public final class LlamaCppCliBackend implements ModelBackend {
                 && text.length() - CHAT_EXIT.length() >= at + echo.length() && chatUiHeader(text, at)) {
             text = text.substring(0, text.length() - CHAT_EXIT.length());
         }
-        if (at >= 0) text = text.substring(at + echo.length());
+        if (at >= 0 && (!completion || chatUiHeader(text, at))) {
+            text = text.substring(at + echo.length());
+        }
         return cleanReply(text);
     }
 

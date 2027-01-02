@@ -408,6 +408,12 @@ public final class StandaloneContractTestMain {
                 .equals("Answer\n\nExiting..."), "incomplete UI header does not establish terminal framing");
         check(LlamaCppCliBackend.reply(frame + "Answer" + footer, prompt, true).equals("Answer\n\nExiting..."),
                 "completion output retains an otherwise matching suffix");
+        String completionQuotation = "Review context.\n> " + prompt + "\nFix it.";
+        check(LlamaCppCliBackend.reply(completionQuotation, prompt, true).equals(completionQuotation),
+                "unframed completion retains a genuine prompt quotation");
+        String completionQuoteOnly = "> " + prompt;
+        check(LlamaCppCliBackend.reply(completionQuoteOnly, prompt, true).equals(completionQuoteOnly),
+                "unframed completion can consist solely of a prompt quotation");
         check(LlamaCppCliBackend.reply(frame + "Say Exiting... here." + footer, prompt).equals("Say Exiting... here."),
                 "inline model text is preserved");
         check(LlamaCppCliBackend.reply(frame + "Answer\n\nExiting..." + footer, prompt)
